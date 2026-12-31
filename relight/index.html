@@ -665,7 +665,24 @@ var EFFECTS = [
   {id: 'run', name: 'Кольори біжать уздовж гірлянди', shift: .4, k: function (b, T) { return .75 + .25 * Math.sin(T * 1.2 - b.i * .9); }},
   {id: 'combo', name: 'Усі режими по черзі', combo: true}
 ];
-var PLAIN_EFFECTS = EFFECTS.filter(function (e) { return !e.combo; });
+// Light music. On the web this page sits inside web.html, which plays a radio and calls musicHit
+// for every note as it sounds: a note of the melody (its pitch) flashes one fifth of the bulbs, the
+// same fifth for the same note; a bass note (pitch -1) lifts the whole string a little. The flashes
+// fade by themselves. While the radio is silent the string just glows. The television has no radio,
+// so the mode is offered only inside that page.
+var musicAt = [-1e9, -1e9, -1e9, -1e9, -1e9], musicBass = -1e9, musicBassV = 0, musicLast = -1e9;
+window.musicHit = function (pitch, v) {
+  var now = performance.now();
+  musicLast = now;
+  if (pitch < 0) { musicBass = now; musicBassV = v; } else musicAt[pitch % 5] = now;
+};
+if (window.parent !== window) EFFECTS.splice(EFFECTS.length - 1, 0, {id: 'music', name: 'Світломузика', music: true, k: function (b) {
+  var now = performance.now();
+  var flash = .16 + .84 * Math.exp(-(now - musicAt[b.i % 5]) / 420) + .4 * musicBassV * Math.exp(-(now - musicBass) / 220);
+  var quiet = sm((now - musicLast - 2500) / 2000);         // no notes for a while: an even glow
+  return flash + (.8 - flash) * quiet;
+}});
+var PLAIN_EFFECTS = EFFECTS.filter(function (e) { return !e.combo && !e.music; });
 
 // which garland is on: remembered between visits
 var gState = {palette: 'warm', effect: 'wave', speed: 1};

@@ -54,10 +54,7 @@
            border-radius: 22px; background: rgba(18, 13, 9, .86); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
            box-shadow: 0 2px 22px rgba(0, 0, 0, .55); }
   #radio[hidden] { display: none; }
-  #rhead { display: flex; align-items: center; gap: 10px; }
-  #rtext { flex: 1; min-width: 0; }
-  #rname { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #rmeta { font-size: 13px; color: #b9a78d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #rhead { display: flex; align-items: center; justify-content: center; gap: 14px; }
   #radio button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
   #radio button:focus-visible, #radio input:focus-visible { outline: 2px solid #ffc56b; outline-offset: 2px; }
   #radio svg { width: 20px; height: 20px; fill: currentColor; display: block; }
@@ -104,7 +101,6 @@
 </div>
 <div id="radio" role="dialog" aria-label="Різдвяне радіо" hidden>
   <div id="rhead">
-    <div id="rtext"><div id="rname">Різдвяне радіо</div><div id="rmeta">Мелодії, яких ще ніхто не чув</div></div>
     <button class="rk" id="rprev" title="Попередня мелодія" aria-label="Попередня мелодія"><svg viewBox="0 0 24 24"><path d="M4 4h3v16H4zM21 4v16L8 12z"/></svg></button>
     <button class="rk" id="rplay" title="Грати (M)" aria-label="Грати"><svg viewBox="0 0 24 24"><path id="rpic" d="M7 4v16l13-8z"/></svg></button>
     <button class="rk" id="rnext" title="Наступна мелодія (N)" aria-label="Наступна мелодія"><svg viewBox="0 0 24 24"><path d="M17 4h3v16h-3zM3 4v16l13-8z"/></svg></button>
@@ -124,7 +120,12 @@ var frame = $('frame'), snd = $('snd');
 function room() { try { return frame.contentWindow; } catch (e) { return null; } }
 
 // ---- the room inside: what the remote does on the television ---------------------------------
-function key(k) { var w = room(); if (w && w.sceneReady && w.tvKey) w.tvKey(k); }
+function key(k) {
+  var w = room();
+  if (!w || !w.sceneReady || !w.tvKey) return;
+  w.tvKey(k);
+  if (k === 'down' && w.document.getElementById('gEffect').value === 'music' && !radio.isOn()) say('Режим: Світломузика — увімкніть радіо');
+}
 function say(text) { var w = room(); if (w && w.toast) w.toast(text); }
 
 // Every change of scene reloads the page inside (by a button here or by its own 3-minute timer),
@@ -183,7 +184,6 @@ function toggleSound() {
 // time, and the panel with its buttons. A number such as S-2412 always gives the same melody.
 var radio = (function () {
   var STYLES = {all: 'Усі', d: 'Дзвіночки', k: 'Колискові', s: 'Щедрівки', h: 'Хорали', j: 'Свінг'};
-  var ONE = {d: 'Дзвіночки', k: 'Колискова', s: 'Щедрівка', h: 'Хорал', j: 'Свінг'};
   var st = {station: 'all', vol: 70, fire: 100};
   try { var saved = JSON.parse(localStorage.getItem('fireRadio') || '{}'); for (var k in saved) st[k] = saved[k]; } catch (e) {}
   if (!STYLES[st.station]) st.station = 'all';
@@ -191,6 +191,7 @@ var radio = (function () {
 
   var E = window.Engine || (typeof Engine !== 'undefined' ? Engine : null);
   var ctx, strip, S, master, song, T0 = 0, ptr = 0, on = false, hist = [], cur = -1;
+  var litM = 0, litE = 0;               // how far the garland has been told about the melody and about the bass
   function gain() { return Math.pow(st.vol / 100, 1.6) * 1.8; }
 
   function newId() {                    // a new melody of the chosen style; with "all", not the same style twice in a row
@@ -210,7 +211,7 @@ var radio = (function () {
   function go(i) {                      // melody number i of those heard; past the last one - a new one
     if (i < 0) i = 0;
     if (i >= hist.length) { hist.push(newId()); i = hist.length - 1; }
-    cur = i; song = E.compose(hist[cur]); ptr = 0;
+    cur = i; song = E.compose(hist[cur]); ptr = litM = litE = 0;
     if (ctx) { if (S) S.kill(); S = strip(); T0 = ctx.currentTime + .6; }
     show();
   }
@@ -223,6 +224,17 @@ var radio = (function () {
     }
     if (now > T0 + song.dur + 1) go(cur + 1);
   }
+  // The garland's "light music" mode (relight/index.html, musicHit): every note of the melody, at the
+  // moment it is heard, flashes its own part of the bulbs, and every bass note lifts them all a little.
+  function lights() {
+    requestAnimationFrame(lights);
+    if (!on || !song || !ctx) return;
+    var w = room(), t = ctx.currentTime - T0 - (ctx.outputLatency || 0), n;
+    var hit = w && w.musicHit || function () {};
+    while (litM < song.mel.length && song.mel[litM].t <= t) { n = song.mel[litM++]; if (t - n.t < .25) hit(n.p, 1); }
+    while (litE < song.events.length && song.events[litE].t <= t) { n = song.events[litE++]; if (n.i === 'bass' && t - n.t < .25) hit(-1, n.v); }
+  }
+  requestAnimationFrame(lights);
   function setOn(v) {
     if (v && !E) { say('Радіо не працює в цьому браузері'); return; }
     try {
@@ -239,7 +251,6 @@ var radio = (function () {
     $('music').className = on ? 'on' : '';
     $('rpic').setAttribute('d', on ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M7 4v16l13-8z');
     $('rplay').setAttribute('aria-label', on ? 'Пауза' : 'Грати'); $('rplay').title = on ? 'Пауза (M)' : 'Грати (M)';
-    if (song) { $('rname').textContent = ONE[song.k] + ' № ' + song.id; $('rmeta').textContent = song.bpm + ' ударів за хвилину · складено щойно'; }
     Array.prototype.forEach.call($('stations').children, function (b) { b.setAttribute('aria-checked', b.dataset.k === st.station); });
   }
   function next(step) {
