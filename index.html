@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Камін</title>
+<meta name="description" content="Затишна кімната з каміном, ялинкою і снігом за вікном.">
+<meta property="og:title" content="Камін">
+<meta property="og:description" content="Затишна кімната з каміном, ялинкою і снігом за вікном.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%94%A5%3C/text%3E%3C/svg%3E">
+<meta property="og:url" content="https://language-acquisition-device.github.io/fireplace/">
+<meta property="og:image" content="https://language-acquisition-device.github.io/fireplace/preview.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  /* The page friends open on the web. It only frames relight/index.html?tv=1 - the same picture
+     the television shows - and gives it what a browser lacks next to a remote: buttons, sound
+     that survives a change of scene, full screen. tools/build_web.py publishes it as index.html. */
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { font: 15px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #f4e9d8;
+         -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  #frame { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); border: 0; background: #000;
+           width: 100vw; height: 56.25vw; }                       /* always 16:9, black bars around it */
+  @media (min-aspect-ratio: 16/9) { #frame { width: 177.778vh; height: 100vh; } }
+  #touch { position: fixed; inset: 0; }                          /* all clicks and keys stay with this page */
+  body.idle, body.idle #touch { cursor: none; }
+
+  #loading { position: fixed; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; padding: 0 8vw;
+             color: #c9b8a0; white-space: pre-line; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #loading.on { opacity: 1; transition: opacity .4s .5s; }       /* a quick change of scene shows nothing */
+
+  #bar { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+         display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 999px; max-width: calc(100vw - 16px); box-sizing: border-box;
+         background: rgba(18, 13, 9, .78); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+         box-shadow: 0 2px 18px rgba(0, 0, 0, .5); transition: opacity .35s, visibility .35s; }
+  body.idle #bar { opacity: 0; visibility: hidden; }
+  #bar button { display: flex; align-items: center; gap: 7px; height: 40px; padding: 0 13px; border: 0; border-radius: 999px;
+                background: none; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
+  #bar button:hover { background: rgba(255, 255, 255, .12); }
+  #bar button:active { background: rgba(255, 255, 255, .22); }
+  #bar button:focus-visible { outline: 2px solid #ffc56b; outline-offset: -2px; }
+  #bar svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #bar .icon { padding: 0 10px; }
+  #bar .sep { width: 1px; height: 22px; background: rgba(255, 255, 255, .18); margin: 0 3px; flex: none; }
+  #name { min-width: 0; max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; color: #e6d5ba; }
+  #sound.on { color: #ffc56b; }
+  #sound .wave { display: none; }
+  #sound.on .wave { display: inline; }
+  #sound.on .cross { display: none; }
+  @media (max-width: 760px) {                                     /* a phone: icons only */
+    #bar button span, #name { display: none; }
+    #bar button { padding: 0 11px; }
+  }
+  #turn { display: none; position: fixed; left: 0; right: 0; top: max(18px, env(safe-area-inset-top)); text-align: center; color: #8d7f6d; font-size: 13px; pointer-events: none; }
+  @media (orientation: portrait) and (max-width: 760px) { #turn { display: block; } }
+</style>
+</head>
+<body>
+<iframe id="frame" src="relight/index.html?tv=1" title="Кімната з каміном" tabindex="-1" allow="autoplay; fullscreen"></iframe>
+<div id="loading" class="on">Розпалюємо камін…</div>
+<div id="touch"></div>
+<div id="turn">Поверніть телефон горизонтально — так кімната більша</div>
+<div id="bar" role="toolbar" aria-label="Керування каміном">
+  <button id="prev" class="icon" title="Попередня кімната (←)" aria-label="Попередня кімната"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <div id="name"></div>
+  <button id="next" class="icon" title="Наступна кімната (→)" aria-label="Наступна кімната"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  <div class="sep"></div>
+  <button id="colour" title="Колір гірлянди (↑)" aria-label="Колір гірлянди"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg><span>Колір</span></button>
+  <button id="mode" title="Режим мерехтіння (↓)" aria-label="Режим мерехтіння"><svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.500 15.5L6 18"/></svg><span>Режим</span></button>
+  <div class="sep"></div>
+  <button id="sound" title="Звук вогню (Enter)" aria-label="Звук вогню" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4z"/><path class="wave" d="M15.500 9a4.500 4.500 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/><path class="cross" d="M16 9.500l5 5M21 9.500l-5 5"/></svg><span>Звук</span></button>
+  <button id="full" class="icon" title="На весь екран (F)" aria-label="На весь екран"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+</div>
+<audio id="snd" loop preload="none"></audio>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var frame = $('frame'), snd = $('snd');
+function room() { try { return frame.contentWindow; } catch (e) { return null; } }
+
+// ---- the room inside: what the remote does on the television ---------------------------------
+function key(k) { var w = room(); if (w && w.sceneReady && w.tvKey) w.tvKey(k); }
+function say(text) { var w = room(); if (w && w.toast) w.toast(text); }
+
+// Every change of scene reloads the page inside (by a button here or by its own 3-minute timer),
+// so the wait is watched from outside: "loading" until the new one says it has drawn.
+var watch = 0;
+function waitForRoom() {
+  clearInterval(watch);
+  $('loading').textContent = 'Розпалюємо камін…';
+  $('loading').className = 'on';
+  watch = setInterval(function () {
+    var w = room(), err = w && w.document && w.document.getElementById('error');
+    if (err && err.textContent) {
+      clearInterval(watch);
+      $('loading').textContent = 'Не вдалося показати кімнату.\n' + err.textContent.split('\n')[0];
+    } else if (w && w.sceneReady) {
+      clearInterval(watch);
+      $('loading').className = '';
+      $('name').textContent = w.SCENES && w.SCENES[w.sceneName] || '';
+    }
+  }, 150);
+}
+frame.addEventListener('load', function () {
+  var w = room();
+  if (w) w.addEventListener('pagehide', waitForRoom);
+  var t = w && w.document.getElementById('toast');         // its messages go to the top: the bottom is taken by the buttons
+  if (t) { t.style.bottom = 'auto'; t.style.top = '6vh'; }
+  waitForRoom();
+});
+waitForRoom();
+
+// ---- sound: lives here, not in the room's video, so a change of scene does not cut it ---------
+// Next to the sources the sound is taken from the video itself; tools/build_web.py cuts it out
+// into a small file and puts that file's name into the next line.
+var SOUND = 'assets/fire.m4a';
+var soundOn = false;
+function showSound() {
+  $('sound').className = soundOn ? 'on' : '';
+  $('sound').setAttribute('aria-pressed', soundOn);
+}
+function toggleSound() {
+  soundOn = !soundOn;
+  if (soundOn) {
+    if (!snd.src) snd.src = SOUND;
+    var p = snd.play();
+    if (p && p.catch) p.catch(function () { soundOn = false; showSound(); say('Звук не вмикається'); });
+  } else snd.pause();
+  showSound();
+  say(soundOn ? 'Звук увімкнено' : 'Звук вимкнено');
+}
+
+// ---- full screen ------------------------------------------------------------------------------
+var root = document.documentElement;
+var goFull = root.requestFullscreen || root.webkitRequestFullscreen;
+var leaveFull = document.exitFullscreen || document.webkitExitFullscreen;
+function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+function toggleFull() {
+  if (!goFull) return;
+  try { var p = isFull() ? leaveFull.call(document) : goFull.call(root); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+}
+if (!goFull) $('full').style.display = 'none';              // an iPhone has no full screen for pages
+
+// ---- buttons, keys, and hiding them while nobody touches anything -----------------------------
+var idleTimer = 0;
+function wake() {
+  document.body.className = '';
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(function () {
+    if (!$('bar').matches(':hover')) document.body.className = 'idle'; else wake();
+  }, 3500);
+}
+[['prev', 'left'], ['next', 'right'], ['colour', 'up'], ['mode', 'down']].forEach(function (b) {
+  $(b[0]).onclick = function () { key(b[1]); wake(); };
+});
+$('sound').onclick = function () { toggleSound(); wake(); };
+$('full').onclick = function () { toggleFull(); wake(); };
+$('bar').addEventListener('keydown', function (e) { if (e.keyCode === 13 || e.keyCode === 32) e.stopPropagation(); });   // Enter on a focused button presses that button
+
+document.addEventListener('pointermove', function (e) { if (e.pointerType === 'mouse') wake(); });
+$('touch').addEventListener('pointerup', function (e) {       // a finger on the picture shows or hides the buttons
+  if (e.pointerType === 'mouse') return;
+  if (document.body.className === 'idle') wake(); else { clearTimeout(idleTimer); document.body.className = 'idle'; }
+});
+$('touch').addEventListener('dblclick', toggleFull);
+document.addEventListener('keydown', function (e) {
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  var k = {37: 'left', 39: 'right', 38: 'up', 40: 'down'}[e.keyCode];
+  if (k) { e.preventDefault(); key(k); }
+  else if (e.keyCode === 13 || e.keyCode === 32) { e.preventDefault(); toggleSound(); }
+  else if (e.keyCode === 70) toggleFull();
+});
+wake();
+
+// ---- keep the screen on while the fire is watched ---------------------------------------------
+function stayAwake() {
+  if (navigator.wakeLock && document.visibilityState === 'visible') navigator.wakeLock.request('screen').catch(function () {});
+}
+document.addEventListener('visibilitychange', stayAwake);
+stayAwake();
+</script>
+</body>
+</html>

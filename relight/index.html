@@ -1,0 +1,1102 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Тест освітлення по карті нормалей</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #111; color: #ddd; font: 14px/1.4 system-ui, sans-serif; display: flex; min-height: 100vh; }
+  #stage { position: sticky; top: 0;flex: 1; min-width: 0; align-self: flex-start; }
+  #stage canvas { display: block; width: 100%; height: auto; }
+  #fire { position: absolute; object-fit: cover; object-position: 50% 100%; pointer-events: none; display: none;
+          -webkit-mask-image: linear-gradient(to top, transparent 0, rgba(0,0,0,.2) 1.5%, rgba(0,0,0,.8) 4.5%, #000 6%); mask-image: linear-gradient(to top, transparent 0, rgba(0,0,0,.2) 1.5%, rgba(0,0,0,.8) 4.5%, #000 6%); }
+  #marks { position: absolute; left: 0; top: 0; cursor: crosshair; }
+  #panel { width: 300px; padding: 14px; background: #1b1b1b; border-left: 1px solid #333; }
+  h1 { font-size: 15px; margin: 0 0 4px; }
+  p.hint { margin: 0 0 12px; color: #999; font-size: 12px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #888; margin: 16px 0 6px; }
+  #lights { list-style: none; margin: 0; padding: 0; }
+  #lights li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 4px; cursor: pointer; }
+  #lights li.on { background: #2c2c2c; outline: 1px solid #555; }
+  #lights .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  label { display: block; margin: 8px 0 2px; font-size: 12px; color: #aaa; }
+  label output { float: right; color: #ddd; }
+  input[type=range] { width: 100%; }
+  .row { display: flex; gap: 8px; margin-top: 8px; }
+  button { flex: 1; padding: 6px 8px; background: #333; color: #ddd; border: 1px solid #555; border-radius: 4px; cursor: pointer; }
+  button:hover { background: #3d3d3d; }
+  button:disabled { opacity: .4; cursor: default; }
+  select.pick { width: 100%; padding: 6px; background: #333; color: #ddd; border: 1px solid #555; border-radius: 4px; }
+  .check { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; color: #ddd; }
+  #stats { margin-top: 16px; color: #888; font-size: 12px; white-space: pre-line; }
+  #error { color: #f88; white-space: pre-wrap; }
+  /* ?tv=1: the picture alone, full screen, driven by the remote (see tvKey) */
+  html.tv body { background: #000; overflow: hidden; }
+  html.tv #panel { display: none; }
+  html.tv #stage { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; }
+  html.tv #marks { cursor: none; pointer-events: none; }
+  #toast { position: fixed; left: 50%; bottom: 7vh; transform: translateX(-50%); padding: .5em 1.1em; border-radius: 2em;
+           background: rgba(0,0,0,.62); color: #f4e9d8; font: 2.6vh system-ui, sans-serif; opacity: 0; transition: opacity .5s; pointer-events: none; z-index: 5; }
+  #toast.on { opacity: 1; transition: opacity .15s; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl" width="1920" height="1080"></canvas>
+  <video id="fire" src="../assets/fire.mp4" loop muted playsinline></video>
+  <canvas id="marks" width="1920" height="1080"></canvas>
+</div>
+<div id="toast"></div>
+<div id="panel">
+  <h1>Світло по карті нормалей</h1>
+  <p class="hint">Клацніть або тягніть по картинці — вибране джерело стане перед тією поверхнею, на яку ви показали.</p>
+
+  <h2>Сцена</h2>
+  <select id="scene" style="width:100%;padding:6px;background:#333;color:#ddd;border:1px solid #555;border-radius:4px"></select>
+
+  <h2>Джерела світла</h2>
+  <ul id="lights"></ul>
+  <div class="row">
+    <button id="add">Додати</button>
+    <button id="del">Прибрати</button>
+  </div>
+
+  <h2>Вибране джерело</h2>
+  <label>Яскравість <output id="oPower"></output></label>
+  <input id="power" type="range" min="0" max="6" step="0.01">
+  <label>Відстань від поверхні, м <output id="oLift"></output></label>
+  <input id="lift" type="range" min="0.03" max="2.5" step="0.01">
+  <label>Колір</label>
+  <input id="color" type="color">
+  <div class="check"><input id="flicker" type="checkbox"><span>Мерехтить, як полум'я</span></div>
+  <div class="check"><input id="candle" type="checkbox"><span>Це свічка</span></div>
+
+  <h2>Загальне</h2>
+  <label>Фонове світло <output id="oAmbient"></output></label>
+  <input id="ambient" type="range" min="0" max="0.5" step="0.005" value="0.03">
+  <label>Експозиція <output id="oExposure"></output></label>
+  <input id="exposure" type="range" min="0.2" max="6" step="0.05" value="1.6">
+  <label>Яскравість саду у вікні <output id="oGlow"></output></label>
+  <input id="glow" type="range" min="0" max="1.5" step="0.01" value="0.35">
+
+  <div class="check"><input id="video" type="checkbox" checked><span>Відео вогню в каміні</span></div>
+  <div class="check"><input id="clock" type="checkbox" checked><span>Стрілки годинника</span></div>
+  <div class="check"><input id="bulbs" type="checkbox" checked><span>Вогники на ялинці</span></div>
+  <label>Колір гірлянди</label>
+  <select id="gPalette" class="pick"></select>
+  <label>Режим світіння</label>
+  <select id="gEffect" class="pick"></select>
+  <label>Швидкість режиму <output id="oGSpeed"></output></label>
+  <input id="gSpeed" type="range" min="0.2" max="3" step="0.05" value="1">
+  <p class="hint" style="margin:6px 0 0">Клавіші: C / Shift+C — колір, M / Shift+M — режим.</p>
+  <label>Яскравість вогників <output id="oBulbPower"></output></label>
+  <input id="bulbPower" type="range" min="0" max="0.5" step="0.005" value="0.02">
+  <div class="check"><input id="specOn" type="checkbox" checked><span>Відблиски вогників у блискучих поверхнях</span></div>
+  <label>Сила відблисків <output id="oSpec"></output></label>
+  <input id="spec" type="range" min="0" max="12" step="0.1" value="4">
+  <label>Що показувати</label>
+  <select id="view" style="width:100%;padding:6px;background:#333;color:#ddd;border:1px solid #555;border-radius:4px">
+    <option value="0">Сцена зі світлом</option>
+    <option value="1">Картинка без світла</option>
+    <option value="2">Карта глибини</option>
+    <option value="3">Карта нормалей</option>
+    <option value="4">Карта блиску</option>
+  </select>
+  <div class="check"><input id="snow" type="checkbox" checked><span>Сніг за вікном</span></div>
+  <div class="check"><input id="flames" type="checkbox" checked><span>Полум'я свічок замість маркерів</span></div>
+  <div class="check"><input id="shadows" type="checkbox" checked><span>Тіні по карті глибини</span></div>
+  <label>М'якість тіней <output id="oSoft"></output></label>
+  <input id="soft" type="range" min="0.3" max="4" step="0.05" value="1.6">
+  <label>Умовна товщина предметів, м <output id="oThick"></output></label>
+  <input id="thick" type="range" min="0.05" max="1.5" step="0.01" value="0.5">
+
+  <div id="stats"></div>
+  <div id="error"></div>
+</div>
+
+<script>
+// Which scene: ?scene=<folder>. The folders and their names are listed in scenes.js, which
+// tools/pack_relight.py keeps up to date; both files are fetched in step, because the page
+// below needs them at once, and never from the browser's cache.
+var TV = /[?&]tv=1/.test(location.search);          // on the television: no panel, keys of the remote
+var BUST = location.protocol === 'file:' ? '' : '?' + Date.now();   // files bundled in the TV app have no cache to dodge
+if (TV) document.documentElement.className = 'tv';
+function fetchNow(file) {
+  var x = new XMLHttpRequest();
+  x.open('GET', file + BUST, false);
+  x.send();
+  (0, eval)(x.responseText);
+}
+fetchNow('scenes.js');
+// The copy published on the web (tools/build_web.py) carries a version in scenes.js: with it the
+// pictures are cached by the browser until the next publication, not downloaded on every switch.
+if (window.SCENES_VERSION) BUST = '?' + window.SCENES_VERSION;
+var SCENES = window.SCENES;
+var sceneName = (location.search.match(/scene=(\w+)/) || [])[1];
+if (TV) try { sceneName = sceneName || localStorage.getItem('tvScene'); localStorage.setItem('tvScene', sceneName || ''); } catch (e) {}
+if (!SCENES[sceneName]) sceneName = TV ? Object.keys(SCENES).pop() : SCENES.gemini ? 'gemini' : Object.keys(SCENES)[0];   // the television starts with the newest scene
+window.addEventListener('unhandledrejection', function (e) { console.error('rejected: ' + (e.reason && e.reason.message || e.reason)); });
+fetchNow(sceneName + '/scene.js');
+</script>
+<script>
+'use strict';
+// Relighting an unlit picture in the browser. Three inputs per pixel:
+//   albedo  the surface colour, with no light in it
+//   normal  which way the surface faces
+//   depth   how far it is, which gives the pixel a position in the room
+// For every light the shader takes the direction and distance from that position to the
+// light and the angle to the normal. Shadows come from the depth map as well; they are worked
+// out on a small copy of the picture and blurred, so they are soft and cost little.
+
+var MAX = 8, STEPS = 16;
+var S = window.SCENE;
+var glc = document.getElementById('gl'), marks = document.getElementById('marks');
+var gl = glc.getContext('webgl', {antialias: false, alpha: false});
+var $ = function (id) { return document.getElementById(id); };
+
+function fail(msg) { $('error').textContent = msg; throw new Error(msg); }
+if (!gl) fail('WebGL недоступний у цьому браузері.');
+
+var VS = 'attribute vec2 p; varying vec2 uv; void main(){ uv = p * .5 + .5; uv.y = 1. - uv.y; gl_Position = vec4(p, 0., 1.); }';
+
+// shared by all three shaders: turning a pixel of the depth map into a point of the room
+var COMMON = [
+'precision highp float;',
+'varying vec2 uv;',
+'uniform sampler2D data;',
+'uniform vec2 size; uniform float focal, invNear, invFar;',
+'float depthAt(vec2 q){',
+'  vec3 d = texture2D(data, q).rgb;',                      // 16-bit depth in two bytes
+'  return 1. / (invFar + (d.r * 65280. + d.g * 255.) / 65535. * (invNear - invFar));',
+'}',
+'vec3 pointAt(vec2 q, float z){',                           // x right, y up, camera looks along -z
+'  vec2 px = q * size - size * .5;',
+'  return vec3(px.x * z / focal, -px.y * z / focal, -z);',
+'}'].join('\n');
+
+// 1. Shadows, drawn small (a quarter of the picture each way), four lights per pass, one per
+// colour channel. Walk from the surface towards the light and at every step ask the depth
+// map what is in front of the camera there: if it shows something nearer than the point on
+// the ray, but not by more than its assumed thickness, the light is blocked.
+var FS_SHADOW = COMMON + [
+'',
+'uniform sampler2D normal;',
+'uniform vec3 lp[4]; uniform float thick;',
+'float lit(vec3 P, vec3 n, vec3 light, float jitter){',
+'  vec3 L = light - P;',
+'  if (dot(n, L) <= 0.) return 1.;',                        // faces away: dark anyway
+'  for (int j = 0; j < ' + STEPS + '; j++) {',
+'    vec3 Q = P + L * ((float(j) + jitter) / ' + STEPS + '.) * .96;',
+'    float zq = -Q.z;',
+'    vec2 q = (vec2(Q.x, -Q.y) * focal / zq + size * .5) / size;',
+'    if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1.) continue;',
+'    float gap = zq - depthAt(q);',
+'    if (gap > .03 && gap < thick) return 0.;',
+'  }',
+'  return 1.;',
+'}',
+'void main(){',
+'  vec3 n = normalize(texture2D(normal, uv).rgb * 2. - 1.);',
+'  vec3 P = pointAt(uv, depthAt(uv)) + n * .01;',
+'  float jitter = .25 + .75 * fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);',
+'  gl_FragColor = vec4(lit(P, n, lp[0], jitter), lit(P, n, lp[1], jitter), lit(P, n, lp[2], jitter), lit(P, n, lp[3], jitter));',
+'}'].join('\n');
+
+// 1b. The garland. Its bulbs never move, and neither do the camera and the room, so what they
+// do to the picture is worked out ahead of time by tools/bake_garland.py and comes as pictures:
+//   garland.png  four half-size pictures in one. The light each of the four groups of bulbs
+//                throws on the room, shadows included, stored as sqrt(x / (1 + x)); and the
+//                sheen of each group in half-shiny things (varnished wood, the clock rim).
+//   glintA/B.png for every pixel of a mirror (a bauble) the three bulbs that show brightest in
+//                it, as (bulb number, strength). A bauble answers to the bulbs next to it, so
+//                the page looks up what each of those bulbs is doing right now (bulbNow).
+// The page only fades bulbs in and out: nothing heavy for a TV to compute.
+var NB = 96, BK = '.25';
+
+// 2. Gaussian blur of the small shadow picture, once across and once down. Neighbours at a
+// different depth count for less, so a shadow on the wall does not smear onto a candle in
+// front of it.
+var GAUSS = [0.204, 0.180, 0.124, 0.066, 0.028];
+var FS_BLUR = COMMON + [
+'',
+'uniform sampler2D src; uniform vec2 dir;',
+'void main(){',
+'  float zc = depthAt(uv);',
+'  vec4 acc = vec4(0.); float wsum = 0.;',
+'  for (int k = -4; k <= 4; k++) {',
+'    float a = abs(float(k));',
+'    float g = a < .5 ? ' + GAUSS[0] + ' : a < 1.5 ? ' + GAUSS[1] + ' : a < 2.5 ? ' + GAUSS[2] + ' : a < 3.5 ? ' + GAUSS[3] + ' : ' + GAUSS[4] + ';',
+'    vec2 q = uv + dir * float(k);',
+'    float w = g * exp(-abs(depthAt(q) - zc) * 14.);',
+'    acc += w * texture2D(src, vec2(q.x, 1. - q.y)); wsum += w;',
+'  }',
+'  gl_FragColor = acc / wsum;',
+'}'].join('\n');
+
+// 3. The picture itself: surface colour times the light that reaches it.
+var perLight = '';
+for (var li = 0; li < MAX; li++) {
+  perLight +=
+    '  L = lp[' + li + '] - P; d2 = dot(L, L);\n' +
+    '  sum += lc[' + li + '] * max(dot(n, L) * inversesqrt(d2), 0.) * mix(1., ' + (li < 4 ? 'sa' : 'sb') + '.' + 'rgba'[li % 4] + ', shadows) / (d2 + .01);\n';
+}
+var FS_MAIN = COMMON + [
+'',
+'uniform sampler2D albedo, normal, shadowA, shadowB, garland, gloss, glintA, glintB, bulbNow;',
+'uniform vec3 bulbL[4], bulbG[4]; uniform float specGain;',   // per group of bulbs: colour times strength, for the light and for the glints
+'uniform vec3 lp[' + MAX + '];',        // light position, camera axes, metres
+'uniform vec3 lc[' + MAX + '];',        // light colour times power
+'uniform float ambient, exposure, glow, shadows, view;',
+'uniform sampler2D outside; uniform vec4 outRect;',   // the picture behind the glass and where it lies on the page (outRect.z = 0: none)
+'void main(){',
+'  vec3 a = pow(texture2D(albedo, uv).rgb, vec3(2.2));',
+'  if (outRect.z > 0.) a = mix(a, pow(texture2D(outside, (uv - outRect.xy) / outRect.zw).rgb, vec3(2.2)), texture2D(data, uv).b);',
+'  vec3 n = normalize(texture2D(normal, uv).rgb * 2. - 1.);',
+'  vec3 P = pointAt(uv, depthAt(uv));',
+'  vec2 fuv = vec2(uv.x, 1. - uv.y);',
+'  vec4 sa = texture2D(shadowA, fuv), sb = texture2D(shadowB, fuv);',
+'  vec3 sum = vec3(ambient), L; float d2;',
+perLight,
+'  vec2 h = clamp(uv * .5, vec2(.5 / 1920., .5 / 1080.), vec2(.5 - .5 / 1920., .5 - .5 / 1080.));',   // stay inside one quarter of garland.png
+'  vec3 g0 = texture2D(garland, h).rgb, g1 = texture2D(garland, h + vec2(.5, 0.)).rgb, g2 = texture2D(garland, h + vec2(0., .5)).rgb;',
+'  vec4 bm = vec4(g0, g1.r); bm = min(bm * bm, vec4(.985));',
+'  vec4 be = bm / (' + BK + ' * (1. - bm));',
+'  sum += bulbL[0] * be.r + bulbL[1] * be.g + bulbL[2] * be.b + bulbL[3] * be.a;',
+'  vec3 c = mix(a * sum, a * glow, texture2D(data, uv).b);',   // the garden is its own light
+'  vec4 sp = vec4(g1.gb, g2.rg);',                            // sheen of the garland in half-shiny things
+'  sp *= sp;',
+'  c += (bulbG[0] * sp.r + bulbG[1] * sp.g + bulbG[2] * sp.b + bulbG[3] * sp.a) * specGain;',
+'  vec3 ga = texture2D(glintA, uv).rgb;',                     // glints in the baubles, bulb by bulb
+'  if (ga.g > 0.) {',
+'    vec3 gb = texture2D(glintB, uv).rgb;',
+'    vec3 q0 = texture2D(bulbNow, vec2((ga.r * 255. + .5) / ' + NB + '., .5)).rgb, q1 = texture2D(bulbNow, vec2((ga.b * 255. + .5) / ' + NB + '., .5)).rgb;',
+'    vec3 q2 = texture2D(bulbNow, vec2((gb.g * 255. + .5) / ' + NB + '., .5)).rgb;',
+'    c += (q0 * q0 * ga.g * ga.g + q1 * q1 * gb.r * gb.r + q2 * q2 * gb.b * gb.b) * specGain;',
+'  }',
+'  c = 1. - exp(-c * exposure);',
+'  gl_FragColor = vec4(pow(c, vec3(1. / 2.2)), 1.);',
+'  vec3 dd = texture2D(data, uv).rgb;',                       // the maps themselves, for a look
+'  if (view > 3.5) gl_FragColor = vec4(texture2D(gloss, uv).rrr, 1.);',
+'  else if (view > 2.5) gl_FragColor = vec4(texture2D(normal, uv).rgb, 1.);',
+'  else if (view > 1.5) gl_FragColor = vec4(vec3((dd.r * 65280. + dd.g * 255.) / 65535.), 1.);',
+'  else if (view > .5) gl_FragColor = vec4(texture2D(albedo, uv).rgb, 1.);',
+'}'].join('\n');
+
+function shader(type, src) {
+  var s = gl.createShader(type);
+  gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) fail(gl.getShaderInfoLog(s));
+  return s;
+}
+var vs = shader(gl.VERTEX_SHADER, VS);
+function program(fs) {
+  var p = gl.createProgram(), cache = {};
+  gl.attachShader(p, vs);
+  gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fs));
+  gl.bindAttribLocation(p, 0, 'p');
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) fail(gl.getProgramInfoLog(p));
+  return {p: p, u: function (n) { return n in cache ? cache[n] : (cache[n] = gl.getUniformLocation(p, n)); }};
+}
+var pShadow = program(FS_SHADOW), pBlur = program(FS_BLUR), pMain = program(FS_MAIN);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+// small off-screen pictures for the shadows: lights 1-4, lights 5-8, and a spare for the blur
+var SW = 480, SH = 270;
+function target(unit) {
+  var t = gl.createTexture(), f = gl.createFramebuffer();
+  gl.activeTexture(gl.TEXTURE0 + unit);
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, SW, SH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return {unit: unit, fb: f};
+}
+var shA = target(3), shB = target(4), spare = target(5);
+// Units 6, 7, 9: garland.png, glintA.png, glintB.png (8 is the gloss map, 10 the garden).
+// Unit 11: what every bulb is doing this frame, one pixel per bulb: the colour of its glint.
+var bulbNowPx = new Uint8Array(NB * 4);
+function blank(unit, w, px) {           // a small picture of our own; black unless px is given
+  gl.activeTexture(gl.TEXTURE0 + unit);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, px || new Uint8Array(w * 4));
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+}
+blank(11, NB, bulbNowPx);
+if (!S.bulbs) [6, 7, 9].forEach(function (u) { blank(u, 1); });   // a scene without a garland
+function use(pr) {                      // switch shader and give it the camera numbers
+  gl.useProgram(pr.p);
+  gl.uniform1i(pr.u('data'), 2);
+  gl.uniform2f(pr.u('size'), S.width, S.height);
+  gl.uniform1f(pr.u('focal'), S.focal);
+  gl.uniform1f(pr.u('invNear'), 1 / S.near);
+  gl.uniform1f(pr.u('invFar'), 1 / S.far);
+}
+
+// CPU copies of normal and depth, to put a light in front of the surface under the cursor
+var cpu = {};
+function texture(unit, name, file, filter, keep) {
+  return new Promise(function (resolve, reject) {
+    var img = new Image();
+    img.onload = function () {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      if (keep) {
+        var c = document.createElement('canvas');
+        c.width = img.width; c.height = img.height;
+        var x = c.getContext('2d', {willReadFrequently: true});
+        x.drawImage(img, 0, 0);
+        cpu[name] = x.getImageData(0, 0, c.width, c.height).data;
+      }
+      resolve();
+    };
+    img.onerror = function () { reject(new Error('не завантажився файл ' + file)); };
+    img.src = sceneName + '/' + file + BUST;
+  });
+}
+
+// ---- the room ------------------------------------------------------------------------
+function surfaceAt(px, py) {           // point of the room and its normal under a pixel
+  px = Math.max(0, Math.min(S.width - 1, Math.round(px)));
+  py = Math.max(0, Math.min(S.height - 1, Math.round(py)));
+  var i = (py * S.width + px) * 4, D = cpu.data, N = cpu.normal;
+  var v = (D[i] * 256 + D[i + 1]) / 65535;
+  var z = 1 / (1 / S.far + v * (1 / S.near - 1 / S.far));
+  var n = [N[i] / 127.5 - 1, N[i + 1] / 127.5 - 1, N[i + 2] / 127.5 - 1];
+  var k = Math.hypot(n[0], n[1], n[2]) || 1;
+  return {
+    p: [(px - S.width / 2) * z / S.focal, -(py - S.height / 2) * z / S.focal, -z],
+    n: [n[0] / k, n[1] / k, n[2] / k]
+  };
+}
+function project(p) {                  // room point -> pixel
+  var z = -p[2];
+  return [S.width / 2 + p[0] * S.focal / z, S.height / 2 - p[1] * S.focal / z];
+}
+
+var lights = [], sel = 0;
+function addLight(name, px, py, lift, power, color, flicker) {
+  var l = {name: name, px: px, py: py, lift: lift, power: power, color: color, flicker: flicker, seed: Math.random() * 100};
+  lights.push(l); place(l);
+  return l;
+}
+function place(l) {
+  var s = surfaceAt(l.px, l.py);
+  l.pos = [s.p[0] + s.n[0] * l.lift, s.p[1] + s.n[1] * l.lift, s.p[2] + s.n[2] * l.lift];
+}
+function rgb(hex) {                    // #rrggbb -> linear 0..1
+  return [1, 3, 5].map(function (i) { return Math.pow(parseInt(hex.substr(i, 2), 16) / 255, 2.2); });
+}
+function noise(t, s) {                 // smooth wobble 0..1
+  return .5 + .25 * Math.sin(t * 1.7 + s) + .15 * Math.sin(t * 3.9 + s * 2.3) + .1 * Math.sin(t * 9.1 + s * 5.1);
+}
+
+// ---- panel ---------------------------------------------------------------------------
+function refresh() {
+  var ul = $('lights'); ul.textContent = '';
+  lights.forEach(function (l, i) {
+    var li = document.createElement('li');
+    if (i === sel) li.className = 'on';
+    var dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = l.color;
+    var t = document.createElement('span'); t.textContent = l.name;
+    li.appendChild(dot); li.appendChild(t);
+    li.onclick = function () { sel = i; refresh(); };
+    ul.appendChild(li);
+  });
+  var l = lights[sel];
+  $('del').disabled = lights.length < 2;
+  $('add').disabled = lights.length >= MAX;
+  if (!l) return;
+  $('power').value = l.power; $('lift').value = l.lift; $('color').value = l.color; $('flicker').checked = l.flicker; $('candle').checked = !!l.candle;
+  outputs();
+}
+function outputs() {
+  var l = lights[sel];
+  $('oPower').textContent = (+l.power).toFixed(2);
+  $('oLift').textContent = (+l.lift).toFixed(2);
+  $('oAmbient').textContent = (+$('ambient').value).toFixed(3);
+  $('oExposure').textContent = (+$('exposure').value).toFixed(2);
+  $('oGlow').textContent = (+$('glow').value).toFixed(2);
+  $('oThick').textContent = (+$('thick').value).toFixed(2);
+  $('oSoft').textContent = (+$('soft').value).toFixed(2);
+  $('oBulbPower').textContent = (+$('bulbPower').value).toFixed(3);
+  $('oSpec').textContent = (+$('spec').value).toFixed(1);
+  $('oGSpeed').textContent = '×' + (+$('gSpeed').value).toFixed(2);
+}
+$('power').oninput = function () { lights[sel].power = +this.value; outputs(); };
+$('lift').oninput = function () { lights[sel].lift = +this.value; place(lights[sel]); outputs(); };
+$('color').oninput = function () { lights[sel].color = this.value; refresh(); };
+$('flicker').onchange = function () { lights[sel].flicker = this.checked; };
+$('candle').onchange = function () { lights[sel].candle = this.checked; };
+['ambient', 'exposure', 'glow', 'thick', 'soft', 'bulbPower', 'spec', 'gSpeed'].forEach(function (id) { $(id).oninput = outputs; });
+$('add').onclick = function () {
+  addLight('Світло ' + (lights.length + 1), S.width * .25, S.height * .5, .5, 1.2, '#ffd9a0', false);
+  sel = lights.length - 1; refresh();
+};
+$('del').onclick = function () { lights.splice(sel, 1); sel = Math.max(0, sel - 1); refresh(); };
+
+Object.keys(SCENES).forEach(function (k) {
+  var o = document.createElement('option');
+  o.value = k; o.textContent = SCENES[k]; o.selected = k === sceneName;
+  $('scene').appendChild(o);
+});
+$('scene').onchange = function () { location.search = (TV ? '?tv=1&scene=' : '?scene=') + this.value; };
+$('view').onchange = function () {      // a bare map is shown without fire, hands, lights and markers
+  var plain = this.value !== '0';
+  marks.style.opacity = plain ? 0 : 1;
+  $('fire').style.visibility = plain ? 'hidden' : 'visible';
+};
+
+var fire = $('fire');
+function showFire() {
+  var b = S.firebox, on = $('video').checked && !!b;
+  fire.style.display = on ? 'block' : 'none';
+  if (!on) { fire.pause(); return; }
+  fire.style.left = (b[0] / S.width * 100) + '%';
+  fire.style.top = (b[1] / S.height * 100) + '%';
+  fire.style.width = ((b[2] - b[0]) / S.width * 100) + '%';
+  fire.style.height = ((b[3] - b[1]) / S.height * 100) + '%';
+  var p = fire.play();
+  if (p && p.catch) p.catch(function () {});
+}
+$('video').onchange = showFire;
+showFire();
+
+var dragging = false;
+function pointer(e) {
+  var r = marks.getBoundingClientRect(), l = lights[sel];
+  l.px = (e.clientX - r.left) * S.width / r.width;
+  l.py = (e.clientY - r.top) * S.height / r.height;
+  place(l);
+}
+marks.addEventListener('pointerdown', function (e) { dragging = true; marks.setPointerCapture(e.pointerId); pointer(e); });
+marks.addEventListener('pointermove', function (e) { if (dragging) pointer(e); });
+marks.addEventListener('pointerup', function () { dragging = false; });
+
+// ---- candle flame, painted once (the same art as in the fireplace page) ----------------
+var flameArt = (function () {
+  var c = document.createElement('canvas'), x = c.getContext('2d');
+  c.width = 64; c.height = 128;
+  function drop(top, wide, bottom) {
+    x.beginPath();
+    x.moveTo(32, top);
+    x.bezierCurveTo(32 + wide * 0.3, top + 34, 32 + wide, bottom - 34, 32 + wide * 0.8, bottom - 14);
+    x.bezierCurveTo(32 + wide * 0.6, bottom + 6, 32 - wide * 0.6, bottom + 6, 32 - wide * 0.8, bottom - 14);
+    x.bezierCurveTo(32 - wide, bottom - 34, 32 - wide * 0.3, top + 34, 32, top);
+    x.closePath();
+  }
+  var g = x.createLinearGradient(0, 10, 0, 116);
+  g.addColorStop(0, 'rgba(255,170,60,0)'); g.addColorStop(0.25, 'rgba(255,190,80,.85)');
+  g.addColorStop(0.7, 'rgba(255,225,150,.95)'); g.addColorStop(1, 'rgba(255,150,60,.5)');
+  x.shadowColor = 'rgba(255,150,40,.9)'; x.shadowBlur = 9;
+  x.fillStyle = g; drop(12, 17, 114); x.fill();
+  x.shadowBlur = 5; x.shadowColor = 'rgba(255,240,200,.9)';
+  g = x.createLinearGradient(0, 40, 0, 112);
+  g.addColorStop(0, 'rgba(255,250,225,.2)'); g.addColorStop(0.5, 'rgba(255,252,235,1)'); g.addColorStop(1, 'rgba(255,240,200,.9)');
+  x.fillStyle = g; drop(40, 10, 110); x.fill();
+  x.shadowBlur = 0;
+  g = x.createRadialGradient(32, 110, 1, 32, 110, 13);         // the blue root of the flame
+  g.addColorStop(0, 'rgba(90,130,255,.55)'); g.addColorStop(1, 'rgba(60,90,255,0)');
+  x.fillStyle = g; x.fillRect(16, 94, 32, 30);
+  var h = document.createElement('canvas'), y = h.getContext('2d');
+  h.width = h.height = 128;
+  g = y.createRadialGradient(64, 64, 2, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,214,150,.75)'); g.addColorStop(0.18, 'rgba(255,180,95,.32)');
+  g.addColorStop(0.5, 'rgba(255,150,60,.09)'); g.addColorStop(1, 'rgba(255,140,50,0)');
+  y.fillStyle = g; y.fillRect(0, 0, 128, 128);
+  return {flame: c, halo: h};
+})();
+var flames = [];                        // flame-only candles (S.flames)
+function drawFlame(l, a, t) {          // a = pixel of the middle of the flame
+  var s = l.seed, k = l.flicker ? .6 * noise(t * 5, s + 40) + .4 * noise(t * 9, s + 60) : .5;
+  var b = l.flicker ? noise(t * 9, s + 60) : .5, lean = l.flicker ? (noise(t * 3, s + 80) - .5) * .21 : 0;
+  var h = Math.max(16, .05 * S.focal / -l.pos[2]) * marks.width / S.width;   // a flame is about 5 cm tall
+  var w = h / 2, r = h * 1.05;
+  m2.save();
+  m2.globalCompositeOperation = 'lighter';
+  m2.globalAlpha = .7 + .3 * k;
+  m2.drawImage(flameArt.halo, a[0] - r, a[1] - r * .87, r * 2, r * 2);
+  m2.globalAlpha = .88 + .12 * b;
+  m2.translate(a[0], a[1] + h * .29);                            // the wick end: the flame grows from here
+  m2.transform(1, 0, -lean, 1, 0, 0);
+  m2.scale(.94 + .1 * b, .88 + .22 * k);
+  m2.drawImage(flameArt.flame, -w / 2, -h * .88, w, h);
+  m2.restore();
+}
+
+// ---- garland bulbs and clock hands ------------------------------------------------------
+// A garland has a colour scheme (PALETTES) and a way of shining (EFFECTS); any two combine.
+// Every frame each bulb gets its own colour and brightness. The light the bulbs throw on the
+// room and the sheen of half-shiny things come baked per group of bulbs, so each group is given
+// the mean colour and brightness of its bulbs. The glints in the baubles come baked per bulb
+// and take each bulb's own colour and brightness (bulbNowPx).
+var bulbs = [], BULB_POWER = 0.12, GARLAND_LOW = 0.03;      // LOW: how bright a bulb stays when it is "off"
+var bulbL = new Float32Array(12), bulbG = new Float32Array(12);
+function hash(n) { var s = Math.sin(n * 127.1 + 11.3) * 43758.5453; return s - Math.floor(s); }
+function frac(x) { return x - Math.floor(x); }
+function sm(x) { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); }
+function mix3(a, b, k) { return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; }
+function hue(h) {                      // 0..1 round the colour wheel, as a colour LED shows it
+  h = frac(h) * 6;
+  var x = 1 - Math.abs(h % 2 - 1), c = h < 1 ? [1, x, 0] : h < 2 ? [x, 1, 0] : h < 3 ? [0, 1, x] : h < 4 ? [0, x, 1] : h < 5 ? [x, 0, 1] : [1, 0, x];
+  return [35 + 220 * c[0], 35 + 220 * c[1], 35 + 220 * c[2]];
+}
+
+var RED = '#ff2a1a', GREEN = '#19d44a', BLUE = '#2a5cff', YELLOW = '#ffc21a', WARM = '#ffd894', COOL = '#dce9ff', GOLD = '#ffae3d';
+var PALETTES = [
+  {id: 'warm', name: 'Теплий білий', c: [WARM]},
+  {id: 'gold', name: 'Золотий', c: [GOLD]},
+  {id: 'amber', name: 'Бурштин (вінтажні лампи)', c: ['#ff8f2a']},
+  {id: 'champagne', name: 'Шампань', c: ['#ffe6c4']},
+  {id: 'rose', name: 'Рожеве золото', c: ['#ffb09c']},
+  {id: 'neutral', name: 'Денний білий', c: ['#fff4e0']},
+  {id: 'cool', name: 'Холодний білий', c: [COOL]},
+  {id: 'warmcool', name: 'Теплий і холодний білий', c: [WARM, COOL]},
+  {id: 'rosegold', name: 'Рожеве золото і шампань', c: ['#ffb09c', '#ffe6c4']},
+  {id: 'blue', name: 'Сині вогники', c: [BLUE]},
+  {id: 'ice', name: 'Крижана: синій і білий', c: [COOL, '#3f7bff']},
+  {id: 'lavender', name: 'Лаванда і рожевий', c: ['#b89cff', '#ffb3d1']},
+  {id: 'multi', name: 'Класична різнокольорова', c: [RED, GREEN, BLUE, YELLOW]},
+  {id: 'retro', name: 'Ретро: п\'ять кольорів', c: [RED, '#ff7a1a', GREEN, BLUE, '#ff4fa3']},
+  {id: 'pastel', name: 'Пастельна різнокольорова', c: ['#ffb3c7', '#b8f0c8', '#b3d4ff', '#fff0a8']},
+  {id: 'candy', name: 'Льодяник: червоний і білий', c: [RED, '#fff4e0']},
+  {id: 'redgreen', name: 'Червоний і зелений', c: [RED, GREEN]},
+  {id: 'redgold', name: 'Червоний і золото', c: [RED, GOLD]},
+  {id: 'emerald', name: 'Смарагд і шампань', c: ['#12c46a', '#ffe6c4']},
+  {id: 'neon', name: 'Цукеркова: рожевий, фіолетовий, бірюза', c: ['#ff4fa3', '#a05cff', '#20d6c7', '#ffe14a']},
+  {id: 'aurora', name: 'Північне сяйво', c: ['#20e6a0', '#20b6ff', '#7a5cff', '#c8fff0']},
+  {id: 'rainbow', name: 'Веселка вздовж гірлянди', kind: 'rainbow'},
+  {id: 'cycle', name: 'Один колір, що повільно змінюється', kind: 'cycle'},
+  {id: 'dual', name: 'Теплий білий ⇄ різнокольорова', kind: 'dual'},
+  {id: 'auto', name: 'Усі кольори по черзі', kind: 'auto'}
+];
+PALETTES.forEach(function (p) {
+  p.rgb = (p.c || []).map(function (h) { return [1, 3, 5].map(function (i) { return parseInt(h.substr(i, 2), 16); }); });
+});
+function palette(id) { return PALETTES.filter(function (p) { return p.id === id; })[0]; }
+var PLAIN_PALETTES = PALETTES.filter(function (p) { return p.kind !== 'auto' && p.kind !== 'dual'; });
+
+// Colour of one bulb, 0..255. s moves the colours along the string (the "colours run" mode).
+function colourOf(p, b, s, t) {
+  if (p.kind === 'rainbow') return hue(b.u * 1.6 + s * .12);
+  if (p.kind === 'cycle') return hue(t / 30 + s * .12);
+  if (p.kind === 'dual') {             // like a two-colour LED string: white for a while, then colours
+    var ph = frac(t / 40);
+    return mix3(colourOf(palette('warm'), b, s, t), colourOf(palette('multi'), b, s, t), sm((ph - .45) / .05) - sm((ph - .95) / .05));
+  }
+  if (p.kind === 'auto') {
+    var x = t / 45, k = Math.floor(x), m = PLAIN_PALETTES.length;
+    return mix3(colourOf(PLAIN_PALETTES[k % m], b, s, t), colourOf(PLAIN_PALETTES[(k + 1) % m], b, s, t), sm((x - k - .95) / .05));
+  }
+  var n = p.rgb.length;
+  if (n === 1) return p.rgb[0];
+  // up to four colours go by group, so the light on the room and the glints have the bulb's own colour
+  var f = (n > 4 ? b.i : b.group) + s, j = Math.floor(f);
+  return mix3(p.rgb[j % n], p.rgb[(j + 1) % n], sm((f - j - .6) / .4));
+}
+
+// Brightness of one bulb, 0..1, at time T (seconds, scaled by the speed slider).
+// b.group 0..3, b.i number along the string, b.u the same as 0..1, b.y height in the picture
+// (0 top, 1 bottom), b.seed a random number of its own.
+var TAU = 2 * Math.PI;
+function slot(b, T, len, chance) {      // time cut into the bulb's own slots; in some of them something happens
+  var x = T / len + b.seed * 10, s = Math.floor(x);
+  return hash(s * 7.13 + b.i * 3.7) < chance ? x - s : -1;
+}
+var EFFECTS = [
+  {id: 'steady', name: 'Постійне світло', k: function () { return 1; }},
+  {id: 'wave', name: 'Хвилі: групи одна за одною', k: function (b, T) {
+    var w = .5 + .5 * Math.sin(T * TAU / 2.6 - b.group * TAU / 4);
+    return sm((w - .2) / .6) * (.85 + .15 * noise(T * 11, 30 + b.group));
+  }},
+  {id: 'breathe', name: 'Дихання: повільно гасне й розгоряється', k: function (b, T) { return sm(.5 - .5 * Math.cos(T * TAU / 5)); }},
+  {id: 'sloglo', name: 'Повільне перетікання двох половин', k: function (b, T) {
+    return Math.pow(.5 + .5 * Math.sin(T * TAU / 6 + (b.group % 2) * Math.PI), 1.5);
+  }},
+  {id: 'seq', name: 'По черзі: світить одна група', k: function (b, T) {
+    var f = frac(T / 2.4 - b.group / 4) * 4;
+    return f < 1 ? sm(Math.min(f, 1 - f) / .15) : 0;
+  }},
+  {id: 'alt', name: 'Навперемін: парні й непарні', k: function (b, T) { return sm(.5 + 2.5 * Math.sin(T * TAU / 1.6 + (b.group % 2) * Math.PI)); }},
+  {id: 'blink', name: 'Блимання всіх разом', k: function (b, T) { return sm(.5 + 2.5 * Math.sin(T * TAU / 1.4)); }},
+  {id: 'chase', name: 'Біжучі вогні', k: function (b, T) { return sm(1 - 4 * Math.abs(frac(b.i / 4 - T * 1.1) - .5)); }},
+  {id: 'comet', name: 'Комета з хвостом', k: function (b, T) {
+    var d = frac(T / 5) * 1.4 - .1 - b.u;
+    return .14 + .86 * (d < 0 ? sm(1 + d * 30) : Math.exp(-d * 6));   // the rest of the string glows faintly
+  }},
+  {id: 'fill', name: 'Наповнення: запалюються одна за одною', k: function (b, T) {
+    var p = frac(T / 9);
+    return sm((Math.min(p / .6, 1) * 1.1 - (1 - b.u)) * 15) * (1 - sm((p - .82) / .15));
+  }},
+  {id: 'fall', name: 'Хвиля згори донизу', k: function (b, T) {
+    return sm((.5 + .5 * Math.sin((b.y * 1.5 - T / 3) * TAU) - .15) / .7);
+  }},
+  {id: 'twinkle', name: 'Мерехтіння: вогники підморгують', k: function (b, T) {
+    var f = slot(b, T, .7 + .6 * b.seed, .3);
+    return f < 0 ? 1 : 1 - .92 * Math.pow(Math.sin(Math.PI * f), 2);
+  }},
+  {id: 'sparkle', name: 'Іскри: короткі спалахи в напівтемряві', k: function (b, T) {
+    var f = slot(b, T, .45 + .3 * b.seed, .16);
+    return .12 + .88 * (f < 0 ? 0 : f < .12 ? f / .12 : Math.exp(-(f - .12) * 5.5));
+  }},
+  {id: 'fireflies', name: 'Світлячки: кожен у своєму ритмі', k: function (b, T) {
+    return Math.pow(sm((.5 + .5 * Math.sin(T * (.45 + .8 * b.seed) + b.seed * 40) - .25) / .6), 1.5);
+  }},
+  {id: 'candle', name: 'Тремтіння, як у свічок', k: function (b, T) { return .45 + .55 * noise(T * 7, b.seed * 90); }},
+  {id: 'run', name: 'Кольори біжать уздовж гірлянди', shift: .4, k: function (b, T) { return .75 + .25 * Math.sin(T * 1.2 - b.i * .9); }},
+  {id: 'combo', name: 'Усі режими по черзі', combo: true}
+];
+var PLAIN_EFFECTS = EFFECTS.filter(function (e) { return !e.combo; });
+
+// which garland is on: remembered between visits
+var gState = {palette: 'warm', effect: 'wave', speed: 1};
+try { var gSaved = JSON.parse(localStorage.getItem('garland') || '{}'); for (var gk in gSaved) gState[gk] = gSaved[gk]; } catch (e) {}
+[['gPalette', PALETTES, 'palette'], ['gEffect', EFFECTS, 'effect']].forEach(function (v) {
+  var el = $(v[0]);
+  v[1].forEach(function (item, i) {
+    var o = document.createElement('option');
+    o.value = item.id; o.textContent = (i + 1) + '. ' + item.name;
+    el.appendChild(o);
+  });
+  if (!v[1].some(function (item) { return item.id === gState[v[2]]; })) gState[v[2]] = v[1][0].id;
+  el.value = gState[v[2]];
+  el.onchange = function () { gState[v[2]] = el.value; saveGarland(); };
+});
+$('gSpeed').value = gState.speed;
+$('gSpeed').addEventListener('change', function () { gState.speed = +this.value; saveGarland(); });
+function saveGarland() { try { localStorage.setItem('garland', JSON.stringify(gState)); } catch (e) {} }
+document.addEventListener('keydown', function (e) {       // C / M: next colour / next mode, with Shift the previous
+  var el = e.keyCode === 67 ? $('gPalette') : e.keyCode === 77 ? $('gEffect') : null;
+  if (!el || e.ctrlKey || e.altKey || e.metaKey || /^(INPUT|SELECT)$/.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+  el.selectedIndex = (el.selectedIndex + (e.shiftKey ? -1 : 1) + el.options.length) % el.options.length;
+  el.onchange();
+});
+
+// The remote of the television: up - next garland colour, down - next twinkling mode, both round
+// in a circle; left / right - previous / next scene; OK - the sound of the fire. The TV app calls
+// tvKey itself; in a browser opened with ?tv=1 the arrow keys and Enter do the same.
+var toastTimer = 0;
+function toast(text) {
+  $('toast').textContent = text; $('toast').className = 'on';
+  clearTimeout(toastTimer); toastTimer = setTimeout(function () { $('toast').className = ''; }, 2200);
+}
+window.tvKey = function (key) {
+  if (key === 'up' || key === 'down') {
+    var el = $(key === 'up' ? 'gPalette' : 'gEffect');
+    el.selectedIndex = (el.selectedIndex + 1) % el.options.length;
+    el.onchange();
+    toast((key === 'up' ? 'Гірлянда: ' : 'Режим: ') + el.options[el.selectedIndex].textContent.replace(/^\d+\.\s*/, ''));
+  } else if (key === 'left' || key === 'right') {
+    var names = Object.keys(SCENES), i = names.indexOf(sceneName) + (key === 'left' ? -1 : 1);
+    if (names.length < 2) return;
+    var next = names[(i + names.length) % names.length];
+    try { localStorage.setItem('tvScene', next); } catch (e) {}
+    location.search = '?tv=1&scene=' + next;
+  } else if (key === 'ok') {
+    var f = $('fire'); f.muted = !f.muted;
+    toast(f.muted ? 'Звук вимкнено' : 'Звук увімкнено');
+  }
+};
+if (TV) document.addEventListener('keydown', function (e) {
+  var key = {38: 'up', 40: 'down', 37: 'left', 39: 'right', 13: 'ok'}[e.keyCode];
+  if (key) { e.preventDefault(); window.tvKey(key); }
+});
+// On the television the scenes take turns by themselves: every three minutes the next one, as
+// if "right" were pressed. Every switch reloads the page, which restarts this timer and picks
+// another random view behind the window (pickView).
+var SCENE_SECONDS = 180;
+if (TV) setTimeout(function () { window.tvKey('right'); }, SCENE_SECONDS * 1000);
+
+var gLast = 0, gT = 0, gShift = 0;
+function garland(t) {                  // every frame: colour and brightness of every bulb, and of the four groups
+  var on = $('bulbs').checked && bulbs.length, i;
+  var dt = Math.min(.1, Math.max(0, t - gLast)) * +$('gSpeed').value;
+  gLast = t; gT += dt;
+  BULB_POWER = +$('bulbPower').value;
+  for (i = 0; i < 12; i++) bulbL[i] = bulbG[i] = 0;
+  for (i = 0; i < NB * 4; i++) bulbNowPx[i] = 0;
+  if (!on) { bulbs.forEach(function (b) { b.k = 0; }); return; }
+  var pal = palette($('gPalette').value) || PALETTES[0];
+  var ef = EFFECTS.filter(function (e) { return e.id === $('gEffect').value; })[0] || EFFECTS[0], next = null, blend = 0;
+  if (ef.combo) {                      // 14 seconds of each mode, the last second fading into the next
+    var x = gT / 14, j = Math.floor(x), m = PLAIN_EFFECTS.length;
+    ef = PLAIN_EFFECTS[(j + 1) % m]; next = PLAIN_EFFECTS[(j + 2) % m]; blend = sm((x - j - .93) / .07);
+  }
+  gShift += dt * ((ef.shift || 0) * (1 - blend) + ((next && next.shift) || 0) * blend);
+  var cnt = [0, 0, 0, 0];
+  bulbs.forEach(function (b) {
+    var k = ef.k(b, gT);
+    if (blend > 0) k += (next.k(b, gT) - k) * blend;
+    b.k = k = GARLAND_LOW + (1 - GARLAND_LOW) * Math.min(1, Math.max(0, k));
+    b.c = colourOf(pal, b, gShift, t);
+    var g = b.group * 3;
+    cnt[b.group]++;
+    for (var q = 0; q < 3; q++) {
+      var lin = Math.pow(b.c[q] / 255, 2.2);
+      bulbL[g + q] += lin * k;
+      bulbG[g + q] += (.55 * lin + .45) * k;          // a sheen is whiter than the light itself
+      bulbNowPx[b.i * 4 + q] = 255 * Math.sqrt((.9 * lin + .1) * k);   // a mirror keeps the bulb's colour
+    }
+  });
+  for (i = 0; i < 12; i++) {
+    var c = cnt[Math.floor(i / 3)] || 1;
+    bulbL[i] *= BULB_POWER / c; bulbG[i] /= c;
+  }
+}
+function placeBulbs() {                // where every bulb is; tools/bake_garland.py places them the same way
+  bulbs = (S.bulbs || []).slice(0, NB).map(function (b, i) {
+    var near = b[3] === undefined ? 1 : b[3], deep = near < .45;      // 1 = on the branch tips, 0 = deep inside
+    var s = surfaceAt(b[0], b[1]), lift = deep ? .02 : .03 + .06 * near;
+    var p = [s.p[0] + s.n[0] * lift, s.p[1] + s.n[1] * lift, s.p[2] + s.n[2] * lift];
+    return {px: project(p), group: b[2], near: near, i: i, seed: hash(i + 1), k: 0, c: [255, 255, 255]};
+  });
+  var ys = bulbs.map(function (b) { return b.px[1]; }), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+  bulbs.forEach(function (b) {            // u: how far along the string, y: how low in the picture, both 0..1
+    b.u = bulbs.length > 1 ? b.i / (bulbs.length - 1) : 0;
+    b.y = y1 > y0 ? (b.px[1] - y0) / (y1 - y0) : 0;
+  });
+}
+function rgba(c, a) { return 'rgba(' + Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]) + ',' + Math.min(1, Math.max(0, a)).toFixed(3) + ')'; }
+// A bulb is drawn from three small ready-made pictures (halo, heart, four-rayed star) scaled and
+// faded per bulb: building gradients for 95 bulbs every frame was too much for the television.
+// The pictures are made once per colour (rounded to 16 steps a channel) and kept.
+var bulbArt = {}, bulbArtCount = 0;
+function bulbSprite(kind, c, nb) {
+  var q = [Math.round(c[0] / 17) * 17, Math.round(c[1] / 17) * 17, Math.round(c[2] / 17) * 17];
+  var key = kind + q.join(',') + (kind === 's' ? nb : '');
+  if (bulbArt[key]) return bulbArt[key];
+  if (++bulbArtCount > 600) { bulbArt = {}; bulbArtCount = 1; }
+  var WHITE = [255, 255, 255], size = kind === 'c' ? 16 : 64, h = size / 2;
+  var cv = document.createElement('canvas'); cv.width = cv.height = size;
+  var x = cv.getContext('2d'), g = x.createRadialGradient(h, h, 0, h, h, h), heart = mix3(q, WHITE, .7);
+  if (kind === 'h') {                  // the halo grows richer in colour outwards
+    var deep = [q[0] * q[0] / 255, q[1] * q[1] / 255, q[2] * q[2] / 255];
+    g.addColorStop(0, rgba(q, .9));
+    g.addColorStop(.05, rgba(mix3(q, deep, .2), .62));
+    g.addColorStop(.22, rgba(mix3(q, deep, .55), .34));
+    g.addColorStop(.5, rgba(deep, .11));
+    g.addColorStop(1, rgba(deep, 0));
+    x.fillStyle = g; x.fillRect(0, 0, size, size);
+  } else if (kind === 'c') {           // the bulb itself: nearly white
+    g.addColorStop(0, rgba(heart, 1));
+    g.addColorStop(.55, rgba(heart, .82));
+    g.addColorStop(1, rgba(heart, 0));
+    x.fillStyle = g; x.beginPath(); x.arc(h, h, h, 0, 7); x.fill();
+  } else {
+    // four short rays, as a camera lens draws them on a small bright light: a thin four-pointed
+    // star standing on its corner, bright at the bulb and fading to nothing at the tips
+    var n = nb / 3, d = h * .7071, v = (.5 + .4 * n) / (7 + 11 * n) * h * 1.4142;
+    g.addColorStop(0, rgba(heart, .95));
+    g.addColorStop(.35, rgba(mix3(q, WHITE, .35), .45));
+    g.addColorStop(1, rgba(q, 0));
+    x.fillStyle = g; x.beginPath();
+    x.moveTo(h - d, h - d); x.lineTo(h, h - v); x.lineTo(h + d, h - d); x.lineTo(h + v, h);
+    x.lineTo(h + d, h + d); x.lineTo(h, h + v); x.lineTo(h - d, h + d); x.lineTo(h - v, h);
+    x.closePath(); x.fill();
+  }
+  return bulbArt[key] = cv;
+}
+function drawBulbs() {                 // the bulbs themselves: small glowing dots, as garland(t) set them
+  if (!$('bulbs').checked || !bulbs.length) return;
+  m2.save();
+  m2.globalCompositeOperation = 'lighter';
+  bulbs.forEach(function (b) {
+    // near bulbs are big, with a bright heart; deep ones are small and dim behind the needles
+    var k = b.k, x = b.px[0], y = b.px[1], n = b.near, a = (.3 + .7 * n) * k, c = b.c;
+    var r = (5 + 9 * n) + (12 + 22 * n) * k;
+    m2.globalAlpha = Math.min(1, a);
+    m2.drawImage(bulbSprite('h', c), x - r, y - r, r * 2, r * 2);
+    var core = (.8 + .7 * n) * (.7 + .3 * k) * 1.8;
+    m2.globalAlpha = Math.min(1, .15 + 1.6 * a);
+    m2.drawImage(bulbSprite('c', c), x - core, y - core, core * 2, core * 2);
+    if (a < .05) return;
+    var len = (7 + 11 * n) * (.35 + .65 * k);                // the rays shorten as the bulb dims
+    m2.globalAlpha = Math.min(1, a);
+    m2.drawImage(bulbSprite('s', c, Math.round(n * 3)), x - len, y - len, len * 2, len * 2);
+  });
+  m2.restore();
+}
+// The view behind the window: one of these pictures, a different one on every load of the page.
+// The picture replaces the garden of the scene wherever the self-lit mask marks glass.
+var VIEWS = ['01_fir_fence_forest', '02_hedge_neighbours', '03_gazebo_pines', '04_tree_reindeer_house', '05_pavilion_gifts_pines',
+             '06_spruce_lanterns_chalet', '07_swing_spruce_pines', '08_firs_gift_sled_cabin', '09_sleigh_firs_house', '10_garden_festive_houses'];
+var outRect = [0, 0, 0, 0], outSize = null;
+function pickView() {                    // never the one shown last time
+  var last = -1, k;
+  try { last = +localStorage.getItem('relightView'); if (isNaN(last)) last = -1; } catch (e) {}
+  do { k = Math.floor(Math.random() * VIEWS.length); } while (k === last && VIEWS.length > 1);
+  try { localStorage.setItem('relightView', k); } catch (e) {}
+  return VIEWS[k];
+}
+function loadView() {                    // a missing picture leaves the garden of the scene
+  return new Promise(function (resolve) {
+    var img = new Image();
+    img.onload = function () {
+      gl.activeTexture(gl.TEXTURE0 + 10);
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      outSize = [img.width, img.height];
+      resolve();
+    };
+    img.onerror = function () { resolve(); };
+    img.src = 'views/' + pickView() + '.jpg';
+  });
+}
+function placeView() {                   // fill the window: full height, the sides cut evenly
+  if (!snow || !outSize) return;
+  var k = Math.max(snow.w / outSize[0], snow.h / outSize[1]), w = outSize[0] * k, h = outSize[1] * k;
+  outRect = [(snow.x + snow.w / 2 - w / 2) / S.width, (snow.y + snow.h / 2 - h / 2) / S.height, w / S.width, h / S.height];
+}
+// Snow behind the window, as in the fireplace page: flakes on a small canvas of the window's
+// size, cut to the glass by the self-lit mask of the scene, so the bars stay in front.
+var snow = null, lastSnow = 0;
+function buildSnow() {
+  var D = cpu.data, x0 = S.width, y0 = S.height, x1 = -1, y1 = -1, x, y;
+  for (y = 0; y < S.height; y += 2) for (x = 0; x < S.width; x += 2)
+    if (D[(y * S.width + x) * 4 + 2] > 128) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return;
+  var w = x1 - x0 + 2, h = y1 - y0 + 2, cv = document.createElement('canvas'), mk = document.createElement('canvas');
+  cv.width = mk.width = w; cv.height = mk.height = h;
+  var mx = mk.getContext('2d'), im = mx.createImageData(w, h);
+  for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+    im.data[(y * w + x) * 4 + 3] = D[((y0 + y) * S.width + x0 + x) * 4 + 2];
+  }
+  mx.putImageData(im, 0, 0);
+  // Big fluffy flakes: each is a clump of several soft blobs, so no two look round or alike.
+  // Eight clumps are painted once and stamped, turned and scaled, for every flake.
+  var clumps = [];
+  for (var q = 0; q < 8; q++) {
+    var cl = document.createElement('canvas'); cl.width = cl.height = 48;
+    var cx = cl.getContext('2d'), parts = 4 + Math.floor(Math.random() * 4);
+    for (var b = 0; b < parts; b++) {
+      var ang = Math.random() * 6.28, far = Math.random() * 9, br = 5 + Math.random() * 6;
+      var bx = 24 + Math.cos(ang) * far, by = 24 + Math.sin(ang) * far * .8;
+      var gr = cx.createRadialGradient(bx, by, 0, bx, by, br);
+      gr.addColorStop(0, 'rgba(238,243,251,.85)'); gr.addColorStop(.45, 'rgba(232,238,248,.5)'); gr.addColorStop(1, 'rgba(228,235,247,0)');
+      cx.fillStyle = gr; cx.fillRect(0, 0, 48, 48);
+    }
+    clumps.push(cl);
+  }
+  // Flakes live at different distances: most are far (small, faint), a few drift close to the
+  // glass (big, out of focus). A fluffy flake is light: it falls slowly and the air tosses it.
+  var flakes = [], n = Math.round(w * h / 300);
+  for (var i = 0; i < n; i++) {
+    var d = Math.pow(Math.random(), 2.0);                  // 0 = far, 1 = right behind the glass
+    flakes.push({x: Math.random() * w, y: Math.random() * h, d: d, art: clumps[i % 8],
+      r: 1.5 + 4.2 * d * d + Math.random() * .8,          // half-size of the clump
+      fall: (13 + 26 * d) * (.75 + .5 * Math.random()),    // its own sinking speed, px a second
+      light: (.55 + .9 * Math.random()) * (.5 + .7 * d),   // how much the moving air carries it
+      alpha: (.3 + .5 * d) * (d > .75 ? .6 : 1) * (.7 + .3 * Math.random()),     // the nearest are blurred, so paler
+      rot: Math.random() * 6.28, spin: (Math.random() - .5) * 1.6,
+      amp: 4 + 10 * Math.random(), freq: .5 + 1.3 * Math.random(), phase: Math.random() * 6.28});
+  }
+  snow = {cv: cv, ctx: cv.getContext('2d'), mask: mk, x: x0, y: y0, w: w, h: h, flakes: flakes};
+}
+function drawSnow(t) {
+  if (!snow || !$('snow').checked) return;
+  var c = snow.ctx, dt = Math.min(.1, t - lastSnow); lastSnow = t;
+  // the wind breathes: a slow drift to one side and back, with a gust now and then
+  var gust = Math.max(0, Math.sin(t * .11 + 1.3) - .6) * 2.5;
+  var wind = 8 * Math.sin(t * .07) + 5 * Math.sin(t * .23 + 2.) + 26 * gust * Math.sin(t * .05 + .7);
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.globalCompositeOperation = 'source-over';
+  c.clearRect(0, 0, snow.w, snow.h);
+  snow.flakes.forEach(function (f) {
+    // Swirls of air that wander across the window: neighbouring flakes ride the same swirl,
+    // and where it turns upward it lifts the light ones, so now and then a flake climbs.
+    var ux = 20 * Math.sin(.011 * f.y + .55 * t) + 13 * Math.sin(.023 * f.x + .017 * f.y - .8 * t + 1.);
+    var uy = 19 * Math.sin(.013 * f.x + .45 * t + 2.) + 12 * Math.sin(.021 * f.y - .019 * f.x + .7 * t)
+           - 30 * gust * Math.sin(.008 * f.x + .3 * t);
+    var flutter = Math.sin(t * f.freq + f.phase);
+    f.x += (wind * (.35 + f.d) + ux * f.light + f.amp * f.freq * flutter) * dt;
+    f.y += (f.fall + uy * f.light) * dt;
+    f.rot += (f.spin + .8 * flutter) * dt;                 // a clump tumbles as it goes
+    if (f.y > snow.h + 12) { f.y = -12; f.x = Math.random() * snow.w; }
+    else if (f.y < -14) { f.y = -12; }                      // blown out over the top: it comes back
+    if (f.x > snow.w + 12) f.x -= snow.w + 24; else if (f.x < -12) f.x += snow.w + 24;
+    c.globalAlpha = f.alpha * (.85 + .15 * Math.sin(t * 2.3 + f.phase * 3.));
+    var k = f.r / 24, cs = Math.cos(f.rot) * k, sn = Math.sin(f.rot) * k;
+    c.setTransform(cs, sn, -sn * (.8 + .2 * flutter), cs * (.8 + .2 * flutter), f.x, f.y);   // seen a little edge-on as it turns
+    c.drawImage(f.art, -24, -24);
+  });
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.globalAlpha = 1;
+  c.globalCompositeOperation = 'destination-in';   // keep the flakes only where the glass is
+  c.drawImage(snow.mask, 0, 0);
+  m2.drawImage(snow.cv, snow.x, snow.y);
+}
+function drawClock() {                 // live hands over the empty dial; units: dial radius = 100
+  var c = S.clock;
+  if (!c || !$('clock').checked) return;
+  var now = new Date(), s = now.getSeconds(), m = now.getMinutes() + s / 60, h = now.getHours() % 12 + m / 60;
+  function hand(deg, pts, fill) {
+    [['rgba(0,0,0,.33)', 1.6, 2.6], [fill, 0, 0]].forEach(function (v) {     // shadow, then the hand
+      m2.save();
+      m2.translate(c.x + v[1] * c.r / 100, c.y + v[2] * c.r / 100);
+      m2.scale(c.r / 100, c.r / 100);
+      m2.rotate(deg * Math.PI / 180);
+      m2.beginPath();
+      for (var i = 0; i < pts.length; i += 2) m2[i ? 'lineTo' : 'moveTo'](pts[i], pts[i + 1]);
+      m2.closePath(); m2.fillStyle = v[0]; m2.fill();
+      m2.restore();
+    });
+  }
+  hand(h * 30, [-3.4, 10, -4.4, -27.5, 0, -50, 4.4, -27.5, 3.4, 10], '#0b0907');
+  hand(m * 6, [-2.5, 12, -3.2, -45.6, 0, -76, 3.2, -45.6, 2.5, 12], '#0b0907');
+  hand(s * 6, [-.7, 20, -.7, -82, .7, -82, .7, 20], '#4a120c');
+  m2.beginPath(); m2.arc(c.x, c.y, 4.6 * c.r / 100, 0, 7); m2.fillStyle = '#0b0907'; m2.fill();
+}
+
+// ---- drawing -------------------------------------------------------------------------
+var m2 = marks.getContext('2d'), frames = 0, last = performance.now(), fps = 0;
+var shadowKey = '', tick = 0;
+function draw(now) {
+  // The television draws the room on every second frame: the fire video has 30 frames a second
+  // anyway, and this leaves the processor to the video.
+  if (TV && (tick++ & 1)) { requestAnimationFrame(draw); return; }
+  var t = now / 1000, pos = new Float32Array(MAX * 3), col = new Float32Array(MAX * 3);
+  lights.forEach(function (l, i) {
+    var c = rgb(l.color), k = l.power * (l.flicker ? .55 + .45 * noise(t * 2.2, l.seed) : 1);
+    pos.set(l.pos, i * 3);
+    col.set([c[0] * k, c[1] * k, c[2] * k], i * 3);
+  });
+  for (var i = lights.length; i < MAX; i++) pos.set([0, 0, 100], i * 3);   // unused: far away, zero colour
+
+  var shadows = $('shadows').checked;
+  // The lights only flicker in brightness and stay where they are, so their shadows are worked
+  // out once and again only when a light is moved or a shadow setting is changed.
+  var key = Array.prototype.join.call(pos, ',') + '|' + $('thick').value + '|' + $('soft').value;
+  if (shadows && key !== shadowKey) {
+    shadowKey = key;
+    gl.viewport(0, 0, SW, SH);
+    var soft = +$('soft').value;
+    [shA, shB].forEach(function (t, k) {
+      if (lights.length <= k * 4) return;
+      use(pShadow);
+      gl.uniform1i(pShadow.u('normal'), 1);
+      gl.uniform3fv(pShadow.u('lp'), pos.subarray(k * 12, k * 12 + 12));
+      gl.uniform1f(pShadow.u('thick'), +$('thick').value);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      use(pBlur);
+      gl.uniform1i(pBlur.u('src'), t.unit);
+      gl.uniform2f(pBlur.u('dir'), soft / SW, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, spare.fb);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.uniform1i(pBlur.u('src'), spare.unit);
+      gl.uniform2f(pBlur.u('dir'), 0, soft / SH);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+  garland(t);
+  gl.activeTexture(gl.TEXTURE0 + 11);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NB, 1, gl.RGBA, gl.UNSIGNED_BYTE, bulbNowPx);
+  gl.viewport(0, 0, glc.width, glc.height);
+  use(pMain);
+  gl.uniform1i(pMain.u('albedo'), 0);
+  gl.uniform1i(pMain.u('normal'), 1);
+  gl.uniform1i(pMain.u('shadowA'), shA.unit);
+  gl.uniform1i(pMain.u('shadowB'), lights.length > 4 ? shB.unit : shA.unit);
+  gl.uniform3fv(pMain.u('lp'), pos);
+  gl.uniform3fv(pMain.u('lc'), col);
+  gl.uniform1f(pMain.u('ambient'), +$('ambient').value);
+  gl.uniform1f(pMain.u('exposure'), +$('exposure').value);
+  gl.uniform1f(pMain.u('glow'), +$('glow').value);
+  gl.uniform1f(pMain.u('shadows'), shadows ? 1 : 0);
+  gl.uniform1f(pMain.u('view'), +$('view').value);
+  gl.uniform1i(pMain.u('garland'), 6);
+  gl.uniform1i(pMain.u('glintA'), 7);
+  gl.uniform1i(pMain.u('glintB'), 9);
+  gl.uniform1i(pMain.u('bulbNow'), 11);
+  gl.uniform1i(pMain.u('gloss'), 8);
+  gl.uniform1i(pMain.u('outside'), 10);
+  gl.uniform4fv(pMain.u('outRect'), outRect);
+  gl.uniform3fv(pMain.u('bulbG'), bulbG);
+  gl.uniform1f(pMain.u('specGain'), $('specOn').checked ? +$('spec').value : 0);
+  gl.uniform3fv(pMain.u('bulbL'), bulbL);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+  m2.clearRect(0, 0, marks.width, marks.height);
+  drawSnow(t);
+  drawClock();
+  drawBulbs(t);
+  if ($('flames').checked) flames.forEach(function (f) { drawFlame(f, project(f.pos), t); });
+  lights.forEach(function (l, i) {
+    var a = project(l.pos);
+    if (l.candle && $('flames').checked) { drawFlame(l, a, t); return; }
+    if (TV) return;                      // no markers on the television
+    m2.beginPath(); m2.arc(a[0], a[1], i === sel ? 13 : 9, 0, 7);
+    m2.fillStyle = l.color; m2.fill();
+    m2.lineWidth = 3; m2.strokeStyle = i === sel ? '#fff' : 'rgba(0,0,0,.6)'; m2.stroke();
+    if (i === sel) {                     // thread from the light to the surface it hangs in front of
+      m2.beginPath(); m2.moveTo(a[0], a[1]); m2.lineTo(l.px, l.py);
+      m2.lineWidth = 2; m2.strokeStyle = 'rgba(255,255,255,.5)'; m2.stroke();
+    }
+  });
+
+  frames++;
+  if (now - last > 1000) {
+    fps = frames * 1000 / (now - last); frames = 0; last = now;
+    $('stats').textContent = 'Кадрів за секунду: ' + fps.toFixed(0) + '\nДжерел: ' + lights.length + ' з ' + MAX +
+      ($('shadows').checked ? '\nТіні: рахуються в розмірі ' + SW + '×' + SH + ', ' + STEPS + ' кроків на джерело, потім розмиття.'
+                             : '\nТіней немає: світло не перевіряє, чи щось стоїть на шляху.');
+  }
+  requestAnimationFrame(draw);
+}
+
+Promise.all([
+  texture(0, 'albedo', 'albedo.jpg', gl.LINEAR, false),
+  texture(1, 'normal', 'normal.png', gl.LINEAR, true),
+  texture(2, 'data', 'data.png', gl.NEAREST, true),     // packed bytes must not be blended
+  texture(8, 'gloss', 'gloss.png', gl.LINEAR, false),
+  loadView()
+].concat(S.bulbs ? [                                     // baked by tools/bake_garland.py
+  texture(6, 'garland', 'garland.png', gl.LINEAR, false),
+  texture(7, 'glintA', 'glintA.png', gl.NEAREST, false),  // bulb numbers must not be blended
+  texture(9, 'glintB', 'glintB.png', gl.NEAREST, false)
+] : [])).then(function () {
+  S.lights.forEach(function (c) {
+    var l = addLight(c.name, c.px || 0, c.py || 0, c.lift, c.power, c.color, c.flicker);
+    l.candle = /^Свічка/.test(c.name);
+    if (c.pos) { var a = project(c.pos); l.pos = c.pos; l.px = a[0]; l.py = a[1]; }   // an exact point in the room
+  });
+  (S.flames || []).forEach(function (f) {   // candles past the 7 lights: a flame only, no light of their own
+    flames.push({pos: f.pos, flicker: true, seed: Math.random() * 100});
+  });
+  placeBulbs();
+  buildSnow();
+  placeView();
+  refresh();
+  window.sceneReady = true;            // web.html, the page around this one on the web, waits for it
+  requestAnimationFrame(draw);
+}).catch(function (e) { fail(String(e.message || e) + '\nСторінку треба відкривати через локальний сервер, не як файл.'); });
+</script>
+</body>
+</html>
