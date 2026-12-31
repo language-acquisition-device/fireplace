@@ -63,7 +63,24 @@
   #radio #rplay { width: 48px; height: 48px; background: #b3142d; color: #fff3d6; }
   #radio #rplay:hover { background: #cc1f3a; }
   #rplay svg { width: 22px; height: 22px; }
-  #stations { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 10px; }
+  #stations { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 12px 0 10px; }
+  #radio #rlights { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; margin: 0 0 10px; padding: 0 4px; text-align: left; font-size: 14px; }
+  #rlights span { flex: 1; }
+  #rlights i { flex: none; width: 38px; height: 22px; border-radius: 999px; background: rgba(255, 255, 255, .2); position: relative; transition: background .15s; }
+  #rlights i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #f4e9d8; transition: transform .15s; }
+  #rlights[aria-checked=true] i { background: #ffc56b; }
+  #rlights[aria-checked=true] i::after { transform: translateX(16px); background: #2a1a0c; }
+
+  /* the lists of garland colours and modes, above their buttons */
+  #menu { position: fixed; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 62px); transform: translateX(-50%);
+          width: max-content; max-width: min(360px, calc(100vw - 16px)); max-height: calc(100vh - 84px); overflow: auto; box-sizing: border-box; padding: 6px;
+          border-radius: 16px; background: rgba(18, 13, 9, .9); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 2px 22px rgba(0, 0, 0, .55); }
+  #menu[hidden] { display: none; }
+  #menu, #radio { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .3) transparent; }
+  #menu button { display: block; width: 100%; min-height: 36px; padding: 6px 12px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+  #menu button:hover { background: rgba(255, 255, 255, .12); }
+  #menu button:focus-visible { outline: 2px solid #ffc56b; outline-offset: -2px; }
+  #menu button[aria-selected=true] { background: #ffc56b; color: #2a1a0c; font-weight: 600; }
   #stations button { height: 34px; padding: 0 12px; border-radius: 999px; background: rgba(255, 255, 255, .09); font-size: 14px; white-space: nowrap; }
   #stations button:hover { background: rgba(255, 255, 255, .17); }
   #stations button[aria-checked=true] { background: #ffc56b; color: #2a1a0c; font-weight: 600; }
@@ -73,7 +90,7 @@
   #sound .wave { display: none; }
   #sound.on .wave { display: inline; }
   #sound.on .cross { display: none; }
-  @media (max-width: 760px) {                                     /* a phone: icons only */
+  @media (max-width: 900px) {                                     /* a phone: icons only */
     #bar button span, #name { display: none; }
     #bar button { padding: 0 9px; }
     #bar .sep { margin: 0 1px; }
@@ -92,10 +109,10 @@
   <div id="name"></div>
   <button id="next" class="icon" title="Наступна кімната (→)" aria-label="Наступна кімната"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
   <div class="sep"></div>
-  <button id="colour" title="Колір гірлянди (↑)" aria-label="Колір гірлянди"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg><span>Колір</span></button>
-  <button id="mode" title="Режим мерехтіння (↓)" aria-label="Режим мерехтіння"><svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.500 15.5L6 18"/></svg><span>Режим</span></button>
+  <button id="colour" title="Колір гірлянди: список (↑ — наступний)" aria-label="Колір гірлянди" aria-haspopup="listbox" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg><span>Колір</span></button>
+  <button id="mode" title="Режим гірлянди: список (↓ — наступний)" aria-label="Режим гірлянди" aria-haspopup="listbox" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.500 15.5L6 18"/></svg><span>Режим</span></button>
   <div class="sep"></div>
-  <button id="sound" title="Звук вогню (Enter)" aria-label="Звук вогню" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4z"/><path class="wave" d="M15.500 9a4.500 4.500 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/><path class="cross" d="M16 9.500l5 5M21 9.500l-5 5"/></svg><span>Звук</span></button>
+  <button id="sound" title="Звук каміну (Enter)" aria-label="Звук каміну" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4z"/><path class="wave" d="M15.500 9a4.500 4.500 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/><path class="cross" d="M16 9.500l5 5M21 9.500l-5 5"/></svg><span>Звук каміну</span></button>
   <button id="music" title="Різдвяне радіо (M)" aria-label="Різдвяне радіо" aria-expanded="false" aria-controls="radio"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="17.500" cy="16" r="2.500"/></svg><span>Радіо</span></button>
   <button id="full" class="icon" title="На весь екран (F)" aria-label="На весь екран"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
 </div>
@@ -106,11 +123,13 @@
     <button class="rk" id="rnext" title="Наступна мелодія (N)" aria-label="Наступна мелодія"><svg viewBox="0 0 24 24"><path d="M17 4h3v16h-3zM3 4v16l13-8z"/></svg></button>
   </div>
   <div id="stations" role="radiogroup" aria-label="Стиль мелодій"></div>
+  <button id="rlights" role="switch" aria-checked="false"><span>Світломузика: гірлянда блимає під музику</span><i></i></button>
   <div id="rvols">
     <label>Музика<input type="range" id="mvol" min="0" max="100"></label>
     <label>Вогонь<input type="range" id="fvol" min="0" max="100"></label>
   </div>
 </div>
+<div id="menu" role="listbox" hidden></div>
 <audio id="snd" loop preload="none"></audio>
 <script src="radio-engine.js"></script>
 <script>
@@ -124,7 +143,14 @@ function key(k) {
   var w = room();
   if (!w || !w.sceneReady || !w.tvKey) return;
   w.tvKey(k);
-  if (k === 'down' && w.document.getElementById('gEffect').value === 'music' && !radio.isOn()) say('Режим: Світломузика — увімкніть радіо');
+  if (k === 'down') radioHint();
+  radio.sync();
+}
+function gSelect(id) { var w = room(); return w && w.sceneReady ? w.document.getElementById(id) : null; }   // gPalette or gEffect of the room
+function gSet(id, value) { var el = gSelect(id); if (el) { el.value = value; el.onchange(); } }
+function radioHint() {                // light music was chosen while the radio is silent
+  var el = gSelect('gEffect');
+  if (el && el.value === 'music' && !radio.isOn()) say('Режим: Світломузика — увімкніть радіо');
 }
 function say(text) { var w = room(); if (w && w.toast) w.toast(text); }
 
@@ -144,6 +170,7 @@ function waitForRoom() {
       clearInterval(watch);
       $('loading').className = '';
       $('name').textContent = w.SCENES && w.SCENES[w.sceneName] || '';
+      radio.sync();
     }
   }, 150);
 }
@@ -252,6 +279,8 @@ var radio = (function () {
     $('rpic').setAttribute('d', on ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M7 4v16l13-8z');
     $('rplay').setAttribute('aria-label', on ? 'Пауза' : 'Грати'); $('rplay').title = on ? 'Пауза (M)' : 'Грати (M)';
     Array.prototype.forEach.call($('stations').children, function (b) { b.setAttribute('aria-checked', b.dataset.k === st.station); });
+    var ef = gSelect('gEffect');
+    $('rlights').setAttribute('aria-checked', !!ef && ef.value === 'music');
   }
   function next(step) {
     if (!E) { say('Радіо не працює в цьому браузері'); return; }
@@ -277,11 +306,18 @@ var radio = (function () {
   $('rplay').onclick = function () { setOn(!on); };
   $('rnext').onclick = function () { next(1); };
   $('rprev').onclick = function () { next(-1); };
+  $('rlights').onclick = function () {  // light music on: the garland's mode becomes "music"; off: back to the mode it had
+    var ef = gSelect('gEffect');
+    if (!ef) return;
+    if (ef.value === 'music') gSet('gEffect', st.before && st.before !== 'music' ? st.before : 'wave');
+    else { st.before = ef.value; save(); gSet('gEffect', 'music'); }
+    show();
+  };
   $('mvol').value = st.vol; $('fvol').value = st.fire;
   $('mvol').oninput = function () { st.vol = +this.value; save(); if (master) master.gain.setTargetAtTime(gain(), ctx.currentTime, .03); };
   $('fvol').oninput = function () { st.fire = +this.value; save(); snd.volume = st.fire / 100; };
   show();
-  return {st: st, open: open, isOpen: function () { return !$('radio').hidden; }, toggle: function () { setOn(!on); }, next: next, isOn: function () { return on; }};
+  return {st: st, open: open, sync: show, isOpen: function () { return !$('radio').hidden; }, toggle: function () { setOn(!on); }, next: next, isOn: function () { return on; }};
 })();
 
 // ---- full screen ------------------------------------------------------------------------------
@@ -301,16 +337,57 @@ function wake() {
   document.body.className = '';
   clearTimeout(idleTimer);
   idleTimer = setTimeout(function () {
-    if (radio.isOpen() || $('bar').matches(':hover')) wake(); else document.body.className = 'idle';   // not while the radio panel is open
+    if (radio.isOpen() || menuFor || $('bar').matches(':hover')) wake(); else document.body.className = 'idle';   // not while a panel is open
   }, 3500);
 }
-[['prev', 'left'], ['next', 'right'], ['colour', 'up'], ['mode', 'down']].forEach(function (b) {
+[['prev', 'left'], ['next', 'right']].forEach(function (b) {
   $(b[0]).onclick = function () { key(b[1]); wake(); };
+});
+// Colour and Mode open a list of everything the garland can do; the arrows up and down still step
+// to the next one. The lists are read from the room itself, so they are always the ones it has.
+var menuFor = '';
+function closeMenu() {
+  if (!menuFor) return;
+  var b = $(menuFor), inside = $('menu').contains(document.activeElement);
+  $('menu').hidden = true; b.setAttribute('aria-expanded', false); menuFor = '';
+  if (inside) b.focus();
+}
+function openMenu(which) {
+  var again = menuFor === which, id = which === 'colour' ? 'gPalette' : 'gEffect', el = gSelect(id), m = $('menu'), now = null;
+  closeMenu(); radio.open(false);
+  if (again || !el) return;
+  m.textContent = '';
+  m.setAttribute('aria-label', which === 'colour' ? 'Колір гірлянди' : 'Режим гірлянди');
+  Array.prototype.forEach.call(el.options, function (o) {
+    var b = document.createElement('button'), name = o.textContent.replace(/^\d+\.\s*/, '');
+    b.setAttribute('role', 'option'); b.setAttribute('aria-selected', o.value === el.value); b.textContent = name;
+    if (o.value === el.value) now = b;
+    b.onclick = function () {
+      gSet(id, o.value);
+      say((which === 'colour' ? 'Гірлянда: ' : 'Режим: ') + name);
+      if (which === 'mode') radioHint();
+      radio.sync(); closeMenu(); wake();
+    };
+    m.appendChild(b);
+  });
+  m.hidden = false; menuFor = which; $(which).setAttribute('aria-expanded', true);
+  var r = $(which).getBoundingClientRect(), half = m.offsetWidth / 2;          // above its button, but inside the screen
+  m.style.left = Math.max(half + 8, Math.min(innerWidth - half - 8, r.left + r.width / 2)) + 'px';
+  if (now) { now.scrollIntoView({block: 'center'}); now.focus(); }
+}
+$('colour').onclick = function () { openMenu('colour'); wake(); };
+$('mode').onclick = function () { openMenu('mode'); wake(); };
+$('menu').addEventListener('keydown', function (e) {           // arrows walk the list, Esc closes it
+  var d = e.keyCode === 40 ? 1 : e.keyCode === 38 ? -1 : 0, items = $('menu').children;
+  if (d) { e.preventDefault(); var i = Array.prototype.indexOf.call(items, document.activeElement); items[(i + d + items.length) % items.length].focus(); }
+  if (e.keyCode === 27) closeMenu();
+  e.stopPropagation();
 });
 $('sound').onclick = function () { toggleSound(); wake(); };
 $('full').onclick = function () { toggleFull(); wake(); };
 $('music').onclick = function () {                             // the first press also starts the music
   var show = !radio.isOpen();
+  closeMenu();
   radio.open(show);
   if (show && !radio.isOn()) radio.toggle();
   wake();
@@ -318,7 +395,7 @@ $('music').onclick = function () {                             // the first pres
 $('radio').addEventListener('keydown', function (e) {          // keys inside the panel belong to its buttons and sliders
   if (e.keyCode === 27) radio.open(false); else if (e.keyCode !== 77 && e.keyCode !== 78 && e.keyCode !== 70) e.stopPropagation();
 });
-$('touch').addEventListener('pointerdown', function () { if (radio.isOpen()) { radio.open(false); closedNow = true; } else closedNow = false; });
+$('touch').addEventListener('pointerdown', function () { closedNow = radio.isOpen() || !!menuFor; radio.open(false); closeMenu(); });
 $('bar').addEventListener('keydown', function (e) { if (e.keyCode === 13 || e.keyCode === 32) e.stopPropagation(); });   // Enter on a focused button presses that button
 
 document.addEventListener('pointermove', function (e) { if (e.pointerType === 'mouse') wake(); });
@@ -335,7 +412,7 @@ document.addEventListener('keydown', function (e) {
   else if (e.keyCode === 70) toggleFull();
   else if (e.keyCode === 77) radio.toggle();                   // M: music on and off
   else if (e.keyCode === 78) radio.next(1);                    // N: next melody
-  else if (e.keyCode === 27) radio.open(false);
+  else if (e.keyCode === 27) { radio.open(false); closeMenu(); }
 });
 wake();
 
