@@ -745,7 +745,7 @@ if (TV) document.addEventListener('keydown', function (e) {
 // if "right" were pressed. Every switch reloads the page, which restarts this timer and picks
 // another random view behind the window (pickView).
 var SCENE_SECONDS = 180;
-if (TV) setTimeout(function () { window.tvKey('right'); }, SCENE_SECONDS * 1000);
+if (TV && window.parent === window) setTimeout(function () { window.tvKey('right'); }, SCENE_SECONDS * 1000);   // inside web.html that page decides when
 
 var gLast = 0, gT = 0, gShift = 0;
 function garland(t) {                  // every frame: colour and brightness of every bulb, and of the four groups

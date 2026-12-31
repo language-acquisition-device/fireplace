@@ -108,6 +108,7 @@
   <button id="prev" class="icon" title="Попередня кімната (←)" aria-label="Попередня кімната"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
   <div id="name"></div>
   <button id="next" class="icon" title="Наступна кімната (→)" aria-label="Наступна кімната"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  <button id="auto" class="icon" title="Автозміна кімнати" aria-label="Автозміна кімнати" aria-haspopup="listbox" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/></svg></button>
   <div class="sep"></div>
   <button id="colour" title="Колір гірлянди: список (↑ — наступний)" aria-label="Колір гірлянди" aria-haspopup="listbox" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg><span>Колір</span></button>
   <button id="mode" title="Режим гірлянди: список (↓ — наступний)" aria-label="Режим гірлянди" aria-haspopup="listbox" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.500 15.5L6 18"/></svg><span>Режим</span></button>
@@ -135,6 +136,11 @@
 <script>
 'use strict';
 var $ = function (id) { return document.getElementById(id); };
+// What the visitor chose, kept between visits: the sound of the fire (on unless switched off) and
+// after how many minutes the room changes by itself (0 - never, only by hand).
+var prefs = {sound: true, auto: 5};
+try { var kept = JSON.parse(localStorage.getItem('firePrefs') || '{}'); for (var pk in kept) prefs[pk] = kept[pk]; } catch (e) {}
+function savePrefs() { try { localStorage.setItem('firePrefs', JSON.stringify(prefs)); } catch (e) {} }
 var frame = $('frame'), snd = $('snd');
 function room() { try { return frame.contentWindow; } catch (e) { return null; } }
 
@@ -171,8 +177,16 @@ function waitForRoom() {
       $('loading').className = '';
       $('name').textContent = w.SCENES && w.SCENES[w.sceneName] || '';
       radio.sync();
+      autoRoom();
     }
   }, 150);
+}
+// The next room by itself: the count starts again every time a room has appeared, however it came.
+var AUTO = [[5, 'Нова кімната кожні 5 хвилин'], [10, 'Нова кімната кожні 10 хвилин'], [30, 'Нова кімната кожні 30 хвилин'], [0, 'Не міняти: тільки вручну']];
+var autoTimer = 0;
+function autoRoom() {
+  clearTimeout(autoTimer);
+  if (prefs.auto > 0) autoTimer = setTimeout(function () { key('right'); }, prefs.auto * 60000);
 }
 frame.addEventListener('load', function () {
   var w = room();
@@ -187,21 +201,35 @@ waitForRoom();
 // Next to the sources the sound is taken from the video itself; tools/build_web.py cuts it out
 // into a small file and puts that file's name into the next line.
 var SOUND = 'assets/fire.m4a';
-var soundOn = false;
+var soundOn = !!prefs.sound;
 function showSound() {
   $('sound').className = soundOn ? 'on' : '';
   $('sound').setAttribute('aria-pressed', soundOn);
 }
+// The sound is on from the start. A browser may refuse sound before the visitor has touched the
+// page: then it starts with the first click, tap or key, and the button shows "on" meanwhile.
+function playSound(asked) {           // asked: the visitor pressed something, so a refusal is a real failure
+  if (!snd.src) snd.src = SOUND;
+  snd.volume = radio.st.fire / 100;
+  var p = snd.play();
+  if (p && p.catch) p.catch(function () {
+    if (!soundOn || !asked) return;
+    soundOn = false; showSound(); say('Звук не вмикається');
+  });
+}
+function firstTouch() {
+  document.removeEventListener('pointerdown', firstTouch, true);
+  document.removeEventListener('keydown', firstTouch, true);
+  if (soundOn && snd.paused) playSound(true);
+}
+document.addEventListener('pointerdown', firstTouch, true);
+document.addEventListener('keydown', firstTouch, true);
 function toggleSound() {
   soundOn = !soundOn;
-  if (soundOn) {
-    if (!snd.src) snd.src = SOUND;
-    snd.volume = radio.st.fire / 100;
-    var p = snd.play();
-    if (p && p.catch) p.catch(function () { soundOn = false; showSound(); say('Звук не вмикається'); });
-  } else snd.pause();
+  prefs.sound = soundOn; savePrefs();
+  if (soundOn) playSound(true); else snd.pause();
   showSound();
-  say(soundOn ? 'Звук увімкнено' : 'Звук вимкнено');
+  say(soundOn ? 'Звук каміну увімкнено' : 'Звук каміну вимкнено');
 }
 
 // ---- the radio: Christmas melodies composed on the spot ---------------------------------------
@@ -352,22 +380,32 @@ function closeMenu() {
   $('menu').hidden = true; b.setAttribute('aria-expanded', false); menuFor = '';
   if (inside) b.focus();
 }
-function openMenu(which) {
-  var again = menuFor === which, id = which === 'colour' ? 'gPalette' : 'gEffect', el = gSelect(id), m = $('menu'), now = null;
+function openMenu(which) {            // which: the button it belongs to - colour, mode or auto
+  var again = menuFor === which, m = $('menu'), now = null, items, current, pick;
   closeMenu(); radio.open(false);
-  if (again || !el) return;
-  m.textContent = '';
-  m.setAttribute('aria-label', which === 'colour' ? 'Колір гірлянди' : 'Режим гірлянди');
-  Array.prototype.forEach.call(el.options, function (o) {
-    var b = document.createElement('button'), name = o.textContent.replace(/^\d+\.\s*/, '');
-    b.setAttribute('role', 'option'); b.setAttribute('aria-selected', o.value === el.value); b.textContent = name;
-    if (o.value === el.value) now = b;
-    b.onclick = function () {
-      gSet(id, o.value);
+  if (again) return;
+  if (which === 'auto') {
+    items = AUTO; current = prefs.auto;
+    pick = function (v, name) { prefs.auto = v; savePrefs(); autoRoom(); say(name); };
+  } else {
+    var id = which === 'colour' ? 'gPalette' : 'gEffect', el = gSelect(id);
+    if (!el) return;
+    items = Array.prototype.map.call(el.options, function (o) { return [o.value, o.textContent.replace(/^\d+\.\s*/, '')]; });
+    current = el.value;
+    pick = function (v, name) {
+      gSet(id, v);
       say((which === 'colour' ? 'Гірлянда: ' : 'Режим: ') + name);
       if (which === 'mode') radioHint();
-      radio.sync(); closeMenu(); wake();
+      radio.sync();
     };
+  }
+  m.textContent = '';
+  m.setAttribute('aria-label', $(which).getAttribute('aria-label'));
+  items.forEach(function (it) {
+    var b = document.createElement('button');
+    b.setAttribute('role', 'option'); b.setAttribute('aria-selected', it[0] === current); b.textContent = it[1];
+    if (it[0] === current) now = b;
+    b.onclick = function () { pick(it[0], it[1]); closeMenu(); wake(); };
     m.appendChild(b);
   });
   m.hidden = false; menuFor = which; $(which).setAttribute('aria-expanded', true);
@@ -377,6 +415,7 @@ function openMenu(which) {
 }
 $('colour').onclick = function () { openMenu('colour'); wake(); };
 $('mode').onclick = function () { openMenu('mode'); wake(); };
+$('auto').onclick = function () { openMenu('auto'); wake(); };
 $('menu').addEventListener('keydown', function (e) {           // arrows walk the list, Esc closes it
   var d = e.keyCode === 40 ? 1 : e.keyCode === 38 ? -1 : 0, items = $('menu').children;
   if (d) { e.preventDefault(); var i = Array.prototype.indexOf.call(items, document.activeElement); items[(i + d + items.length) % items.length].focus(); }
@@ -415,6 +454,8 @@ document.addEventListener('keydown', function (e) {
   else if (e.keyCode === 27) { radio.open(false); closeMenu(); }
 });
 wake();
+showSound();
+if (soundOn) playSound(false);
 
 // ---- keep the screen on while the fire is watched ---------------------------------------------
 function stayAwake() {
