@@ -46,13 +46,40 @@
   #bar .icon { padding: 0 10px; }
   #bar .sep { width: 1px; height: 22px; background: rgba(255, 255, 255, .18); margin: 0 3px; flex: none; }
   #name { min-width: 0; max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; color: #e6d5ba; }
-  #sound.on { color: #ffc56b; }
+  #sound.on, #music.on { color: #ffc56b; }
+
+  /* the radio: a small panel above the buttons */
+  #radio { position: fixed; left: 50%; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 62px); transform: translateX(-50%);
+           width: min(430px, calc(100vw - 16px)); max-height: calc(100vh - 84px); overflow: auto; box-sizing: border-box; padding: 14px 16px 12px;
+           border-radius: 22px; background: rgba(18, 13, 9, .86); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+           box-shadow: 0 2px 22px rgba(0, 0, 0, .55); }
+  #radio[hidden] { display: none; }
+  #rhead { display: flex; align-items: center; gap: 10px; }
+  #rtext { flex: 1; min-width: 0; }
+  #rname { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #rmeta { font-size: 13px; color: #b9a78d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #radio button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  #radio button:focus-visible, #radio input:focus-visible { outline: 2px solid #ffc56b; outline-offset: 2px; }
+  #radio svg { width: 20px; height: 20px; fill: currentColor; display: block; }
+  .rk { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+  #radio .rk:hover { background: rgba(255, 255, 255, .12); }
+  #radio #rplay { width: 48px; height: 48px; background: #b3142d; color: #fff3d6; }
+  #radio #rplay:hover { background: #cc1f3a; }
+  #rplay svg { width: 22px; height: 22px; }
+  #stations { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 10px; }
+  #stations button { height: 34px; padding: 0 12px; border-radius: 999px; background: rgba(255, 255, 255, .09); font-size: 14px; white-space: nowrap; }
+  #stations button:hover { background: rgba(255, 255, 255, .17); }
+  #stations button[aria-checked=true] { background: #ffc56b; color: #2a1a0c; font-weight: 600; }
+  #rvols { display: flex; gap: 16px; }
+  #rvols label { flex: 1; min-width: 0; font-size: 13px; color: #b9a78d; }
+  #rvols input { display: block; width: 100%; height: 26px; margin: 0; accent-color: #ffc56b; }
   #sound .wave { display: none; }
   #sound.on .wave { display: inline; }
   #sound.on .cross { display: none; }
   @media (max-width: 760px) {                                     /* a phone: icons only */
     #bar button span, #name { display: none; }
-    #bar button { padding: 0 11px; }
+    #bar button { padding: 0 9px; }
+    #bar .sep { margin: 0 1px; }
   }
   #turn { display: none; position: fixed; left: 0; right: 0; top: max(18px, env(safe-area-inset-top)); text-align: center; color: #8d7f6d; font-size: 13px; pointer-events: none; }
   @media (orientation: portrait) and (max-width: 760px) { #turn { display: block; } }
@@ -72,9 +99,24 @@
   <button id="mode" title="Режим мерехтіння (↓)" aria-label="Режим мерехтіння"><svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.500 15.5L6 18"/></svg><span>Режим</span></button>
   <div class="sep"></div>
   <button id="sound" title="Звук вогню (Enter)" aria-label="Звук вогню" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4z"/><path class="wave" d="M15.500 9a4.500 4.500 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/><path class="cross" d="M16 9.500l5 5M21 9.500l-5 5"/></svg><span>Звук</span></button>
+  <button id="music" title="Різдвяне радіо (M)" aria-label="Різдвяне радіо" aria-expanded="false" aria-controls="radio"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="17.500" cy="16" r="2.500"/></svg><span>Радіо</span></button>
   <button id="full" class="icon" title="На весь екран (F)" aria-label="На весь екран"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
 </div>
+<div id="radio" role="dialog" aria-label="Різдвяне радіо" hidden>
+  <div id="rhead">
+    <div id="rtext"><div id="rname">Різдвяне радіо</div><div id="rmeta">Мелодії, яких ще ніхто не чув</div></div>
+    <button class="rk" id="rprev" title="Попередня мелодія" aria-label="Попередня мелодія"><svg viewBox="0 0 24 24"><path d="M4 4h3v16H4zM21 4v16L8 12z"/></svg></button>
+    <button class="rk" id="rplay" title="Грати (M)" aria-label="Грати"><svg viewBox="0 0 24 24"><path id="rpic" d="M7 4v16l13-8z"/></svg></button>
+    <button class="rk" id="rnext" title="Наступна мелодія (N)" aria-label="Наступна мелодія"><svg viewBox="0 0 24 24"><path d="M17 4h3v16h-3zM3 4v16l13-8z"/></svg></button>
+  </div>
+  <div id="stations" role="radiogroup" aria-label="Стиль мелодій"></div>
+  <div id="rvols">
+    <label>Музика<input type="range" id="mvol" min="0" max="100"></label>
+    <label>Вогонь<input type="range" id="fvol" min="0" max="100"></label>
+  </div>
+</div>
 <audio id="snd" loop preload="none"></audio>
+<script src="radio-engine.js"></script>
 <script>
 'use strict';
 var $ = function (id) { return document.getElementById(id); };
@@ -126,12 +168,110 @@ function toggleSound() {
   soundOn = !soundOn;
   if (soundOn) {
     if (!snd.src) snd.src = SOUND;
+    snd.volume = radio.st.fire / 100;
     var p = snd.play();
     if (p && p.catch) p.catch(function () { soundOn = false; showSound(); say('Звук не вмикається'); });
   } else snd.pause();
   showSound();
   say(soundOn ? 'Звук увімкнено' : 'Звук вимкнено');
 }
+
+// ---- the radio: Christmas melodies composed on the spot ---------------------------------------
+// radio-engine.js (from the "Christmas Radio" page) does the music: Engine.compose(number) writes a
+// whole melody with its arrangement as a list of notes, Engine.band() is the synthesiser that plays
+// them. Here is only the player: which melody is next, feeding notes to the band a little ahead of
+// time, and the panel with its buttons. A number such as S-2412 always gives the same melody.
+var radio = (function () {
+  var STYLES = {all: 'Усі', d: 'Дзвіночки', k: 'Колискові', s: 'Щедрівки', h: 'Хорали', j: 'Свінг'};
+  var ONE = {d: 'Дзвіночки', k: 'Колискова', s: 'Щедрівка', h: 'Хорал', j: 'Свінг'};
+  var st = {station: 'all', vol: 70, fire: 100};
+  try { var saved = JSON.parse(localStorage.getItem('fireRadio') || '{}'); for (var k in saved) st[k] = saved[k]; } catch (e) {}
+  if (!STYLES[st.station]) st.station = 'all';
+  function save() { try { localStorage.setItem('fireRadio', JSON.stringify(st)); } catch (e) {} }
+
+  var E = window.Engine || (typeof Engine !== 'undefined' ? Engine : null);
+  var ctx, strip, S, master, song, T0 = 0, ptr = 0, on = false, hist = [], cur = -1;
+  function gain() { return Math.pow(st.vol / 100, 1.6) * 1.8; }
+
+  function newId() {                    // a new melody of the chosen style; with "all", not the same style twice in a row
+    var ks = Object.keys(E.ST), k = st.station;
+    if (k === 'all') { var prev = hist[cur] && E.LET[hist[cur][0]]; do k = ks[Math.floor(Math.random() * ks.length)]; while (k === prev); }
+    return E.ST[k].L + '-' + Math.floor(1000 + Math.random() * 999000);
+  }
+  function boot() {
+    if (navigator.audioSession) try { navigator.audioSession.type = 'playback'; } catch (e) {}   // an iPhone: play with the silent switch on
+    ctx = new (window.AudioContext || window.webkitAudioContext)({latencyHint: 'playback'});
+    master = ctx.createGain(); master.gain.value = gain();
+    var c = ctx.createDynamicsCompressor(); c.threshold.value = -16; c.ratio.value = 3; c.attack.value = .01; c.release.value = .25;
+    var mix = ctx.createGain(); mix.connect(c); c.connect(master); master.connect(ctx.destination);
+    strip = E.band(ctx, mix);
+    setInterval(pump, 250);
+  }
+  function go(i) {                      // melody number i of those heard; past the last one - a new one
+    if (i < 0) i = 0;
+    if (i >= hist.length) { hist.push(newId()); i = hist.length - 1; }
+    cur = i; song = E.compose(hist[cur]); ptr = 0;
+    if (ctx) { if (S) S.kill(); S = strip(); T0 = ctx.currentTime + .6; }
+    show();
+  }
+  function pump() {                     // four times a second: hand the band the notes of the next 2.4 seconds
+    if (!on || !song) return;
+    var now = ctx.currentTime;
+    while (ptr < song.events.length && T0 + song.events[ptr].t < now + 2.4) {
+      var e = song.events[ptr++], t = T0 + e.t;
+      if (t > now - .05) S.note(e, Math.max(t, now + .005), e.d);
+    }
+    if (now > T0 + song.dur + 1) go(cur + 1);
+  }
+  function setOn(v) {
+    if (v && !E) { say('Радіо не працює в цьому браузері'); return; }
+    try {
+      if (v) {
+        if (!ctx) boot();
+        if (!song) go(0); else if (!S) { S = strip(); T0 = ctx.currentTime + .4; }
+        ctx.resume();
+      } else if (ctx) ctx.suspend();
+      on = v;
+    } catch (err) { on = false; say('Радіо не працює в цьому браузері'); }
+    show();
+  }
+  function show() {
+    $('music').className = on ? 'on' : '';
+    $('rpic').setAttribute('d', on ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M7 4v16l13-8z');
+    $('rplay').setAttribute('aria-label', on ? 'Пауза' : 'Грати'); $('rplay').title = on ? 'Пауза (M)' : 'Грати (M)';
+    if (song) { $('rname').textContent = ONE[song.k] + ' № ' + song.id; $('rmeta').textContent = song.bpm + ' ударів за хвилину · складено щойно'; }
+    Array.prototype.forEach.call($('stations').children, function (b) { b.setAttribute('aria-checked', b.dataset.k === st.station); });
+  }
+  function next(step) {
+    if (!E) { say('Радіо не працює в цьому браузері'); return; }
+    try { go(cur + step); } catch (err) { say('Радіо не працює в цьому браузері'); return; }
+    if (!on) setOn(true);
+  }
+  function tune(k) {                    // another style: the melodies ahead are forgotten, a new one starts
+    st.station = k; save(); hist = hist.slice(0, cur + 1);
+    next(1);
+    show();
+  }
+  function open(v) {
+    $('radio').hidden = !v; $('music').setAttribute('aria-expanded', v);
+    if (v) $('rplay').focus(); else if ($('radio').contains(document.activeElement)) $('music').focus();
+  }
+
+  Object.keys(STYLES).forEach(function (k) {
+    var b = document.createElement('button');
+    b.setAttribute('role', 'radio'); b.dataset.k = k; b.textContent = STYLES[k];
+    b.onclick = function () { tune(k); };
+    $('stations').appendChild(b);
+  });
+  $('rplay').onclick = function () { setOn(!on); };
+  $('rnext').onclick = function () { next(1); };
+  $('rprev').onclick = function () { next(-1); };
+  $('mvol').value = st.vol; $('fvol').value = st.fire;
+  $('mvol').oninput = function () { st.vol = +this.value; save(); if (master) master.gain.setTargetAtTime(gain(), ctx.currentTime, .03); };
+  $('fvol').oninput = function () { st.fire = +this.value; save(); snd.volume = st.fire / 100; };
+  show();
+  return {st: st, open: open, isOpen: function () { return !$('radio').hidden; }, toggle: function () { setOn(!on); }, next: next, isOn: function () { return on; }};
+})();
 
 // ---- full screen ------------------------------------------------------------------------------
 var root = document.documentElement;
@@ -145,12 +285,12 @@ function toggleFull() {
 if (!goFull) $('full').style.display = 'none';              // an iPhone has no full screen for pages
 
 // ---- buttons, keys, and hiding them while nobody touches anything -----------------------------
-var idleTimer = 0;
+var idleTimer = 0, closedNow = false;   // closedNow: this touch has just closed the radio panel and does nothing else
 function wake() {
   document.body.className = '';
   clearTimeout(idleTimer);
   idleTimer = setTimeout(function () {
-    if (!$('bar').matches(':hover')) document.body.className = 'idle'; else wake();
+    if (radio.isOpen() || $('bar').matches(':hover')) wake(); else document.body.className = 'idle';   // not while the radio panel is open
   }, 3500);
 }
 [['prev', 'left'], ['next', 'right'], ['colour', 'up'], ['mode', 'down']].forEach(function (b) {
@@ -158,11 +298,21 @@ function wake() {
 });
 $('sound').onclick = function () { toggleSound(); wake(); };
 $('full').onclick = function () { toggleFull(); wake(); };
+$('music').onclick = function () {                             // the first press also starts the music
+  var show = !radio.isOpen();
+  radio.open(show);
+  if (show && !radio.isOn()) radio.toggle();
+  wake();
+};
+$('radio').addEventListener('keydown', function (e) {          // keys inside the panel belong to its buttons and sliders
+  if (e.keyCode === 27) radio.open(false); else if (e.keyCode !== 77 && e.keyCode !== 78 && e.keyCode !== 70) e.stopPropagation();
+});
+$('touch').addEventListener('pointerdown', function () { if (radio.isOpen()) { radio.open(false); closedNow = true; } else closedNow = false; });
 $('bar').addEventListener('keydown', function (e) { if (e.keyCode === 13 || e.keyCode === 32) e.stopPropagation(); });   // Enter on a focused button presses that button
 
 document.addEventListener('pointermove', function (e) { if (e.pointerType === 'mouse') wake(); });
 $('touch').addEventListener('pointerup', function (e) {       // a finger on the picture shows or hides the buttons
-  if (e.pointerType === 'mouse') return;
+  if (e.pointerType === 'mouse' || closedNow) return;
   if (document.body.className === 'idle') wake(); else { clearTimeout(idleTimer); document.body.className = 'idle'; }
 });
 $('touch').addEventListener('dblclick', toggleFull);
@@ -172,6 +322,9 @@ document.addEventListener('keydown', function (e) {
   if (k) { e.preventDefault(); key(k); }
   else if (e.keyCode === 13 || e.keyCode === 32) { e.preventDefault(); toggleSound(); }
   else if (e.keyCode === 70) toggleFull();
+  else if (e.keyCode === 77) radio.toggle();                   // M: music on and off
+  else if (e.keyCode === 78) radio.next(1);                    // N: next melody
+  else if (e.keyCode === 27) radio.open(false);
 });
 wake();
 
